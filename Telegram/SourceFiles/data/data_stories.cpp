@@ -1249,6 +1249,10 @@ void Stories::markAsRead(FullStoryId id, bool viewed) {
 		return;
 	}
 	const auto story = *maybeStory;
+	if (GetEnhancedBool("ghost_mode")) {
+		bumpReadTill(id.peer, id.story); // local only, no view sent
+		return;
+	}
 	if (story->expired() && story->inProfile()) {
 		_incrementViewsPending[id.peer].emplace(id.story);
 		if (!_incrementViewsTimer.isActive()) {

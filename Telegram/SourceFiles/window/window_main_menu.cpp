@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "api/api_updates.h"
 #include "main/main_session_settings.h"
 #include "mtproto/mtproto_config.h"
 #include "settings/sections/settings_advanced.h"
@@ -838,6 +839,20 @@ void MainMenu::setupMenu() {
 	}) | rpl::on_next([=](bool screenShotMode) {
 		SetEnhancedValue("screenshot_mode", !GetEnhancedBool("screenshot_mode"));
 		EnhancedSettings::Write();
+	}, lifetime());
+
+	// "Режим призрака", UTF-8 bytes so the source charset doesn't matter.
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\xA0\xD0\xB5\xD0\xB6\xD0\xB8\xD0\xBC \xD0\xBF\xD1\x80\xD0\xB8\xD0\xB7\xD1\x80\xD0\xB0\xD0\xBA\xD0\xB0")),
+		{ &st::menuIconStealth }
+	)->toggleOn(rpl::single(GetEnhancedBool("ghost_mode"))
+	)->toggledChanges(
+	) | rpl::filter([=](bool ghost) {
+		return (ghost != GetEnhancedBool("ghost_mode"));
+	}) | rpl::on_next([=](bool ghost) {
+		SetEnhancedValue("ghost_mode", ghost);
+		EnhancedSettings::Write();
+		_controller->session().updates().updateOnline();
 	}, lifetime());
 
 	Core::App().settings().systemDarkModeValue(
