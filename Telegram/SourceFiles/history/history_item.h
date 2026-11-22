@@ -281,6 +281,10 @@ public:
 	[[nodiscard]] bool isIncomingUnreadMedia() const;
 	[[nodiscard]] bool hasUnreadMediaFlag() const;
 	[[nodiscard]] bool isTtlCoveredMedia() const;
+	// "save_ttl_media": incoming self-destructing media is never marked
+	// as viewed, never burned locally and gets a copy on disk.
+	[[nodiscard]] bool keepsTtlMedia() const;
+	void saveTtlMediaCopy();
 	[[nodiscard]] TimeId mediaDestroyAt() const;
 	void markReactionsRead();
 	void markPollVotesRead();

@@ -855,6 +855,19 @@ void MainMenu::setupMenu() {
 		_controller->session().updates().updateOnline();
 	}, lifetime());
 
+	// "Сохранять одноразовые медиа".
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\xA1\xD0\xBE\xD1\x85\xD1\x80\xD0\xB0\xD0\xBD\xD1\x8F\xD1\x82\xD1\x8C \xD0\xBE\xD0\xB4\xD0\xBD\xD0\xBE\xD1\x80\xD0\xB0\xD0\xB7\xD0\xBE\xD0\xB2\xD1\x8B\xD0\xB5 \xD0\xBC\xD0\xB5\xD0\xB4\xD0\xB8\xD0\xB0")),
+		{ &st::menuIconDownload }
+	)->toggleOn(rpl::single(GetEnhancedBool("save_ttl_media"))
+	)->toggledChanges(
+	) | rpl::filter([=](bool keep) {
+		return (keep != GetEnhancedBool("save_ttl_media"));
+	}) | rpl::on_next([=](bool keep) {
+		SetEnhancedValue("save_ttl_media", keep);
+		EnhancedSettings::Write();
+	}, lifetime());
+
 	Core::App().settings().systemDarkModeValue(
 	) | rpl::on_next([=](std::optional<bool> darkMode) {
 		const auto darkModeEnabled

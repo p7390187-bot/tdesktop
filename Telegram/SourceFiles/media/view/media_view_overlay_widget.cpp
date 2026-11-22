@@ -1422,8 +1422,9 @@ void OverlayWidget::checkSingleViewMediaBurn() {
 	}
 	const auto media = item->media();
 	if (media
-		&& media->ttlSecondsSingleView()
+		&& (media->ttlSecondsSingleView() || item->keepsTtlMedia())
 		&& item->isTtlCoveredMedia()) {
+		// With save_ttl_media this only stores a copy, nothing burns.
 		item->clearMediaAsExpired();
 	}
 }

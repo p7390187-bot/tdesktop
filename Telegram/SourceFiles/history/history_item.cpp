@@ -80,6 +80,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_photo.h"
+#include "data/data_photo_media.h"
+#include "core/file_utilities.h"
 #include "data/data_stories.h"
 #include "data/data_web_page.h"
 #include "chat_helpers/stickers_gift_box_pack.h"
@@ -1978,6 +1980,63 @@ bool HistoryItem::isTtlCoveredMedia() const {
 	return false;
 }
 
+bool HistoryItem::keepsTtlMedia() const {
+	return !out()
+		&& _media
+		&& _media->ttlSeconds()
+		&& GetEnhancedBool("save_ttl_media");
+}
+
+void HistoryItem::saveTtlMediaCopy() {
+	const auto media = _media.get();
+	if (!media) {
+		return;
+	}
+	const auto folder = File::DefaultDownloadPath(&_history->session())
+		+ u"ViewOnce/"_q;
+	if (!QDir().mkpath(folder)) {
+		return;
+	}
+	const auto base = folder + u"%1_%2"_q
+		.arg(_history->peer->id.value)
+		.arg(id.bare);
+	if (const auto photo = media->photo()) {
+		const auto active = photo->activeMediaView();
+		if (!active || !active->loaded()) {
+			return;
+		}
+		const auto video = !active->videoContent(
+			Data::PhotoSize::Large).isEmpty();
+		const auto path = base + (video ? u".mp4"_q : u".jpg"_q);
+		if (!QFile::exists(path)) {
+			active->saveToFile(path);
+		}
+	} else if (const auto document = media->document()) {
+		auto suffix = QFileInfo(document->filename()).suffix();
+		if (suffix.isEmpty()) {
+			suffix = document->isVoiceMessage() ? u"ogg"_q : u"mp4"_q;
+		}
+		const auto path = base + '.' + suffix;
+		if (QFile::exists(path)) {
+			return;
+		}
+		const auto active = document->activeMediaView();
+		const auto bytes = active ? active->bytes() : QByteArray();
+		const auto local = document->filepath(true);
+		if (!local.isEmpty()) {
+			QFile::copy(local, path);
+		} else if (!bytes.isEmpty()) {
+			auto file = QFile(path);
+			if (file.open(QIODevice::WriteOnly)) {
+				file.write(bytes);
+			}
+		} else {
+			// Streamed video lives in cache slices, download it whole.
+			document->save(fullId(), path);
+		}
+	}
+}
+
 TimeId HistoryItem::mediaDestroyAt() const {
 	if (const auto selfdestruct = Get<HistoryServiceSelfDestruct>()) {
 		if (const auto at = std::get_if<TimeId>(&selfdestruct->destructAt)) {
@@ -3166,6 +3225,12 @@ void HistoryItem::contributeToSlowmode(TimeId realDate) {
 void HistoryItem::clearMediaAsExpired() {
 	const auto media = this->media();
 	if (!media || !media->ttlSeconds()) {
+		return;
+	} else if (keepsTtlMedia()) {
+		saveTtlMediaCopy();
+		unarmMediaDestroy();
+		// The voice/round view drops its open link before burning.
+		_history->owner().requestItemViewRefresh(this);
 		return;
 	}
 	unarmMediaDestroy();

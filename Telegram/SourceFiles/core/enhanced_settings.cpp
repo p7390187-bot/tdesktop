@@ -320,6 +320,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("update_url"), "");
 		settings.insert(qsl("send_unformatted"), false);
 		settings.insert(qsl("ghost_mode"), false);
+		settings.insert(qsl("save_ttl_media"), false);
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
@@ -376,6 +377,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("update_url"), GetEnhancedString("update_url"));
 		settings.insert(qsl("send_unformatted"), GetEnhancedBool("send_unformatted"));
 		settings.insert(qsl("ghost_mode"), GetEnhancedBool("ghost_mode"));
+		settings.insert(qsl("save_ttl_media"), GetEnhancedBool("save_ttl_media"));
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
