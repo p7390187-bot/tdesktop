@@ -72,8 +72,11 @@ jobs:
     steps:
       - name: Prepare directories.
         run: |
-          mkdir %userprofile%\TBuild\Libraries
+          rem C: runs out of space with debug+release Qt; keep the same path but store on D:.
+          mkdir D:\TBuildData\Libraries
+          mklink /d %userprofile%\TBuild D:\TBuildData
           mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          powershell -NoProfile -Command "Get-PSDrive -PSProvider FileSystem | Format-Table Name,@{n='FreeGB';e={[int]($_.Free/1GB)}}"
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries${{ matrix.arch == 'x64' && '\win64' || '' }}>>%GITHUB_ENV%
 
@@ -183,6 +186,11 @@ jobs:
         continue-on-error: true
         run: |
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent ${{ matrix.qt }}
+
+      - name: Disk space after libraries.
+        if: always()
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name,@{n='FreeGB';e={[int]($_.Free/1GB)}},@{n='UsedGB';e={[int]($_.Used/1GB)}}
 
       - name: Save ThirdParty cache.
         if: always()
