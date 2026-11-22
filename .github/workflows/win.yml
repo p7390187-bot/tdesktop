@@ -283,6 +283,16 @@ jobs:
           sed -i "s/'-Werror=dev', //" "$f"
           ! grep -q "Werror=dev" "$f"
 
+      # windows-latest has 16 GB RAM: parallel cl.exe with the big PCH
+      # fails with C1060/C3859 unless there is a large page file.
+      - name: Enlarge page file.
+        if: env.ONLY_CACHE == 'false'
+        uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 16GB
+          maximum-size: 32GB
+          disk-root: "D:"
+
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
         run: |
