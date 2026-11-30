@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_chat.h"
+#include "ghost/video_backdrop.h"
 
 #include "settings/settings_common_session.h"
 
@@ -686,7 +687,7 @@ void ChooseFromFile(
 	auto filters = QStringList(
 		u"Theme files (*.tdesktop-theme *.tdesktop-palette *"_q
 		+ Ui::ImageExtensions().join(u" *"_q)
-		+ u")"_q);
+		+ u" *.mp4 *.webm *.mov *.mkv *.avi *.gif)"_q);
 	filters.push_back(FileDialog::AllFilesFilter());
 	const auto callback = crl::guard(controller, [=](
 			const FileDialog::OpenResult &result) {
@@ -702,6 +703,13 @@ void ChooseFromFile(
 			if (hasExtension(qstr(".tdesktop-theme"))
 				|| hasExtension(qstr(".tdesktop-palette"))) {
 				Window::Theme::Apply(filePath);
+				return;
+			}
+			if (VideoWallpaper::IsVideoFile(filePath)) {
+				// Muted looping video under all chats.
+				if (VideoWallpaper::Set(filePath)) {
+					controller->showToast(QString::fromUtf8("\xD0\x92\xD0\xB8\xD0\xB4\xD0\xB5\xD0\xBE\x2D\xD0\xBE\xD0\xB1\xD0\xBE\xD0\xB8\x20\xD1\x83\xD1\x81\xD1\x82\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xBB\xD0\xB5\xD0\xBD\xD1\x8B\x20\x28\xD0\xB1\xD0\xB5\xD0\xB7\x20\xD0\xB7\xD0\xB2\xD1\x83\xD0\xBA\xD0\xB0\x29"));
+				}
 				return;
 			}
 		}
@@ -1769,6 +1777,16 @@ void SetupChatBackground(
 	const auto row = container->add(
 		object_ptr<BackgroundRow>(container, controller),
 		st::settingsBackgroundPadding);
+
+	// Video wallpaper is chosen with "Choose from file" (mp4/webm/gif).
+	container->add(object_ptr<Ui::SettingsButton>(
+		container,
+		rpl::single(QString::fromUtf8("\xD0\xA3\xD0\xB1\xD1\x80\xD0\xB0\xD1\x82\xD1\x8C\x20\xD0\xB2\xD0\xB8\xD0\xB4\xD0\xB5\xD0\xBE\x2D\xD0\xBE\xD0\xB1\xD0\xBE\xD0\xB8")),
+		st::settingsButtonNoIcon
+	))->setClickedCallback([=] {
+		VideoWallpaper::Clear();
+		controller->showToast(QString::fromUtf8("\xD0\x92\xD0\xB8\xD0\xB4\xD0\xB5\xD0\xBE\x2D\xD0\xBE\xD0\xB1\xD0\xBE\xD0\xB8\x20\xD1\x83\xD0\xB1\xD1\x80\xD0\xB0\xD0\xBD\xD1\x8B"));
+	});
 
 	if (highlights) {
 		highlights->push_back({ u"chat/wallpapers"_q, {

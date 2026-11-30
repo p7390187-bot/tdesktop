@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/section_widget.h"
+#include "ghost/video_backdrop.h"
 
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -363,6 +364,21 @@ void SectionWidget::PaintBackground(
 		}
 	}
 
+	if (VideoWallpaper::Active()) {
+		auto p = QPainter(widget);
+		const auto fill = QRect(
+			0,
+			controller->content()->backgroundFromY(),
+			widget->width(),
+			controller->content()->height());
+		if (VideoWallpaper::Paint(
+				p,
+				widget,
+				fill,
+				controller->isGifPausedAtLeastFor(GifPauseReason::Any))) {
+			return;
+		}
+	}
 	PaintBackground(
 		theme,
 		widget,
