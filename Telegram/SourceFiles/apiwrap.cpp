@@ -287,7 +287,7 @@ private:
 						.arg(name);
 					document->save(item->fullId(), _tempPath);
 				}
-				if (!document->loaded()) {
+				if (!_document->loaded(true)) {
 					return document->cancelled();
 				}
 				local = document->filepath(true);
