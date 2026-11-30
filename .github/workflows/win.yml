@@ -326,3 +326,22 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}
           path: artifact\
           retention-days: 7
+      - name: Installer.
+        if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          $src = "$env:TBUILD\$env:REPO_NAME"
+          $ver = (Select-String -Path "$src\Telegram\SourceFiles\core\version.h" -Pattern 'AppVersionStr = "([^"]+)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force setup | Out-Null
+          & $iscc /Q "/DMyAppVersion=$ver" "/DMyAppVersionFull=$ver" /DMyBuildTarget=win64 "/DReleasePath=$PWD\artifact" "/O$PWD\setup" "$src\Telegram\build\setup.iss"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem setup | ForEach-Object { "{0} {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v7
+        name: Upload installer.
+        if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
+        with:
+          name: 64Gram setup
+          path: setup\
+          retention-days: 7
