@@ -324,6 +324,8 @@ namespace EnhancedSettings {
 		settings.insert(qsl("save_ttl_media"), false);
 		settings.insert(qsl("save_deleted"), true);
 		settings.insert(qsl("record_calls"), false);
+		settings.insert(qsl("video_wallpaper"), "");
+		settings.insert(qsl("profile_banner"), "");
 		settings.insert(qsl("mic_boost_call_db"), 0);
 		settings.insert(qsl("mic_boost_chat_db"), 0);
 
@@ -385,6 +387,8 @@ namespace EnhancedSettings {
 		settings.insert(qsl("save_ttl_media"), GetEnhancedBool("save_ttl_media"));
 		settings.insert(qsl("save_deleted"), DeletedMessages::Enabled());
 		settings.insert(qsl("record_calls"), GetEnhancedBool("record_calls"));
+		settings.insert(qsl("video_wallpaper"), GetEnhancedString("video_wallpaper"));
+		settings.insert(qsl("profile_banner"), GetEnhancedString("profile_banner"));
 		settings.insert(qsl("mic_boost_call_db"), GetEnhancedInt("mic_boost_call_db"));
 		settings.insert(qsl("mic_boost_chat_db"), GetEnhancedInt("mic_boost_chat_db"));
 
