@@ -457,6 +457,9 @@ public:
 
 	void toggleMute(const Group::MuteRequest &data);
 	void changeVolume(const Group::VolumeRequest &data);
+	// Volume only for this client, on top of the cloud one (admins too).
+	void changePersonalVolume(not_null<PeerData*> peer, int volume);
+	[[nodiscard]] int personalVolume(not_null<PeerData*> peer) const;
 
 	void inviteUsers(
 		const std::vector<InviteRequest> &requests,
@@ -804,6 +807,7 @@ private:
 	bool _rtmp = false;
 	bool _reloadedStaleCall = false;
 	int _singleSourceVolume = 0;
+	base::flat_map<PeerId, int> _personalVolumes;
 
 	SubChainState _subchains[kSubChainsCount];
 

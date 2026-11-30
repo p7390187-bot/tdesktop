@@ -3659,8 +3659,10 @@ void GroupCall::updateInstanceVolumes() {
 void GroupCall::updateInstanceVolume(
 		const std::optional<Data::GroupCallParticipant> &was,
 		const Data::GroupCallParticipant &now) {
+	const auto personal = personalVolume(now.peer);
 	const auto nonDefault = now.mutedByMe
-		|| (now.volume != Group::kDefaultVolume);
+		|| (now.volume != Group::kDefaultVolume)
+		|| (personal != Group::kDefaultVolume);
 	const auto volumeChanged = was
 		? (was->volume != now.volume || was->mutedByMe != now.mutedByMe)
 		: nonDefault;
@@ -3673,7 +3675,8 @@ void GroupCall::updateInstanceVolume(
 				!= additionalSsrc)));
 	const auto localVolume = now.mutedByMe
 		? 0.
-		: (now.volume / float64(Group::kDefaultVolume));
+		: (now.volume / float64(Group::kDefaultVolume))
+			* (personal / float64(Group::kDefaultVolume));
 	if (set) {
 		_instance->setVolume(now.ssrc, localVolume);
 	}
@@ -4064,6 +4067,37 @@ void GroupCall::changeVolume(const Group::VolumeRequest &data) {
 		applyParticipantLocally(data.peer, false, data.volume);
 	} else {
 		editParticipant(data.peer, false, data.volume);
+	}
+}
+
+int GroupCall::personalVolume(not_null<PeerData*> peer) const {
+	const auto i = _personalVolumes.find(peer->id);
+	return (i != end(_personalVolumes)) ? i->second : Group::kDefaultVolume;
+}
+
+void GroupCall::changePersonalVolume(
+		not_null<PeerData*> peer,
+		int volume) {
+	volume = std::clamp(volume, 1, Group::kMaxVolume);
+	if (volume == Group::kDefaultVolume) {
+		_personalVolumes.remove(peer->id);
+	} else {
+		_personalVolumes[peer->id] = volume;
+	}
+	const auto participant = LookupParticipant(this, peer);
+	if (!participant || !_instance) {
+		return;
+	}
+	const auto value = participant->mutedByMe
+		? 0.
+		: (participant->volume / float64(Group::kDefaultVolume))
+			* (volume / float64(Group::kDefaultVolume));
+	if (participant->ssrc) {
+		_instance->setVolume(participant->ssrc, value);
+	}
+	if (const auto additional = GetAdditionalAudioSsrc(
+			participant->videoParams)) {
+		_instance->setVolume(additional, value);
 	}
 }
 
