@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar.h"
+#include "ghost/video_backdrop.h"
 
 #include "api/api_peer_colors.h"
 #include "api/api_peer_photo.h"
@@ -2971,6 +2972,23 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	}
 	if (_patternEmoji && _patternEmoji->ready()) {
 		paintAnimatedPattern(p, clipBounds, geometry);
+	}
+
+	if (_peer->isSelf()) {
+		const auto banner = ProfileBanner::Path();
+		if (banner.isEmpty()) {
+			_videoBanner = nullptr;
+		} else {
+			if (!_videoBanner || _videoBanner->path() != banner) {
+				_videoBanner = std::make_unique<Ghost::VideoBackdrop>(
+					banner,
+					crl::guard(this, [=] { update(); }));
+			}
+			if (_videoBanner->paint(p, rect(), false)) {
+				// Darken a bit so the name and buttons stay readable.
+				p.fillRect(rect(), QColor(0, 0, 0, 64));
+			}
+		}
 	}
 
 	if (clipBounds.bottom() >= geometry.top()

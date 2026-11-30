@@ -43,3 +43,13 @@ void Clear();
 bool Paint(QPainter &p, not_null<QWidget*> widget, QRect fill, bool paused);
 
 } // namespace VideoWallpaper
+
+namespace ProfileBanner {
+
+// Enhanced setting "profile_banner": video behind own profile header,
+// shown only in this client.
+[[nodiscard]] QString Path();
+bool Set(const QString &sourcePath);
+void Clear();
+
+} // namespace ProfileBanner

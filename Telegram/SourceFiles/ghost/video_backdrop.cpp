@@ -182,3 +182,40 @@ bool Paint(QPainter &p, not_null<QWidget*> widget, QRect fill, bool paused) {
 }
 
 } // namespace VideoWallpaper
+
+namespace ProfileBanner {
+namespace {
+
+[[nodiscard]] QString Folder() {
+	return cWorkingDir() + u"tdata/profile_banner/"_q;
+}
+
+} // namespace
+
+QString Path() {
+	const auto path = GetEnhancedString(u"profile_banner"_q);
+	return (!path.isEmpty() && QFile::exists(path)) ? path : QString();
+}
+
+bool Set(const QString &sourcePath) {
+	QDir(Folder()).removeRecursively();
+	QDir().mkpath(Folder());
+	const auto target = Folder()
+		+ u"banner."_q
+		+ QFileInfo(sourcePath).suffix().toLower();
+	if (!QFile::copy(sourcePath, target)) {
+		LOG(("Profile banner: could not copy '%1'.").arg(sourcePath));
+		return false;
+	}
+	SetEnhancedValue(u"profile_banner"_q, target);
+	EnhancedSettings::Write();
+	return true;
+}
+
+void Clear() {
+	SetEnhancedValue(u"profile_banner"_q, QString());
+	EnhancedSettings::Write();
+	QDir(Folder()).removeRecursively();
+}
+
+} // namespace ProfileBanner

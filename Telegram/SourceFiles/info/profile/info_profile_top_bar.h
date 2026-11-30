@@ -92,6 +92,12 @@ class TopBarActionButton;
 
 struct TopBarActionButtonStyle;
 
+} // namespace Info::Profile
+namespace Ghost {
+class VideoBackdrop;
+} // namespace Ghost
+namespace Info::Profile {
+
 class TopBar final : public Ui::RpWidget {
 public:
 	enum class Source {
@@ -314,6 +320,7 @@ private:
 	bool _standaloneGroupReached = false;
 	object_ptr<Ui::FlatLabel> _status;
 	std::unique_ptr<StatusLabel> _statusLabel;
+	std::unique_ptr<Ghost::VideoBackdrop> _videoBanner;
 	rpl::variable<int> _statusShift = 0;
 	rpl::producer<TextWithEntities> _customStatus;
 	object_ptr<Ui::FadeWrap<Ui::RoundButton>> _showLastSeen = { nullptr };
