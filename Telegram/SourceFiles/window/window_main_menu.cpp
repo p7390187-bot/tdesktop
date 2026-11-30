@@ -68,6 +68,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/slide_wrap.h"
 #include "wallet/wallet_panel.h"
 #include "window/themes/window_theme.h"
+#include "window/themes/window_themes_embedded.h"
+#include "ui/widgets/color_editor.h"
+#include "ui/layers/generic_box.h"
+#include "core/core_settings.h"
 #include "window/window_controller.h"
 #include "window/window_main_menu_helpers.h"
 #include "window/window_peer_menu.h"
@@ -656,6 +660,82 @@ void MainMenu::showFinished() {
 		_nightThemeToggle);
 }
 
+namespace {
+
+// One accent color for every built-in theme (day and night), so it stays
+// when the theme follows the system dark mode. Classic, custom and cloud
+// themes have no accent recipe, they are switched to a built-in one.
+void ApplyAccentToAllThemes(std::optional<QColor> color) {
+	using namespace Window::Theme;
+	auto &settings = Core::App().settings();
+	settings.setSystemAccentColorEnabled(false);
+	auto &colors = settings.themesAccentColors();
+	const auto schemes = EmbeddedThemes();
+	for (const auto &scheme : schemes) {
+		if (color) {
+			colors.set(scheme.type, *color);
+		} else {
+			colors.clear(scheme.type);
+		}
+	}
+	Local::writeSettings();
+
+	const auto current = Background()->themeObject();
+	const auto i = ranges::find(
+		schemes,
+		current.pathAbsolute,
+		&EmbeddedScheme::path);
+	const auto path = (!current.cloud.id
+		&& i != end(schemes)
+		&& !i->path.isEmpty())
+		? i->path
+		: ranges::find(
+			schemes,
+			IsNightMode() ? EmbeddedType::Night : EmbeddedType::DayBlue,
+			&EmbeddedScheme::type)->path;
+	ApplyDefaultWithPath(path);
+	KeepApplied();
+}
+
+void ShowAccentPaletteBox(not_null<Window::SessionController*> controller) {
+	using namespace Window::Theme;
+	const auto schemes = EmbeddedThemes();
+	const auto current = ranges::find(
+		schemes,
+		Background()->themeObject().pathAbsolute,
+		&EmbeddedScheme::path);
+	const auto &colors = Core::App().settings().themesAccentColors();
+	const auto start = (current != end(schemes))
+		? colors.get(current->type).value_or(current->accentColor)
+		: schemes.front().accentColor;
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(QString::fromUtf8("\xD0\x9F\xD0\xB0\xD0\xBB\xD0\xB8\xD1\x82\xD1\x80\xD0\xB0")));
+		const auto editor = box->addRow(object_ptr<ColorEditor>(
+			box,
+			ColorEditor::Mode::HSL,
+			start));
+		const auto save = [=] {
+			const auto color = editor->color();
+			box->closeBox();
+			ApplyAccentToAllThemes(color);
+		};
+		editor->submitRequests(
+		) | rpl::on_next(save, editor->lifetime());
+		box->setFocusCallback([=] {
+			editor->setInnerFocus();
+		});
+		box->addButton(tr::lng_settings_save(), save);
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+		box->addLeftButton(rpl::single(QString::fromUtf8("\xD0\xA1\xD0\xB1\xD1\x80\xD0\xBE\xD1\x81\xD0\xB8\xD1\x82\xD1\x8C")), [=] {
+			box->closeBox();
+			ApplyAccentToAllThemes(std::nullopt);
+		});
+		box->setWidth(editor->width());
+	}));
+}
+
+} // namespace
+
 void MainMenu::setupMenu() {
 	using namespace Settings;
 
@@ -854,6 +934,13 @@ void MainMenu::setupMenu() {
 		EnhancedSettings::Write();
 		_controller->session().updates().updateOnline();
 	}, lifetime());
+
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\x9F\xD0\xB0\xD0\xBB\xD0\xB8\xD1\x82\xD1\x80\xD0\xB0")),
+		{ &st::menuIconPalette }
+	)->setClickedCallback([=] {
+		ShowAccentPaletteBox(_controller);
+	});
 
 	// "Сохранять одноразовые медиа".
 	addAction(
