@@ -356,6 +356,11 @@ public:
 		SendAction action,
 		FnMut<void()> &&successCallback = nullptr,
 		Fn<void(const MessageIdsList&)> sentCallback = nullptr);
+	// Re-sends messages of protected chats as own messages.
+	void sendProtectedCopies(
+		const HistoryItemsList &items,
+		SendAction action,
+		bool dropCaptions);
 	void shareContact(
 		const QString &phone,
 		const QString &firstName,

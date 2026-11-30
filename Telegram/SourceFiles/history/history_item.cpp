@@ -3571,10 +3571,9 @@ bool HistoryItem::allowsReschedule() const {
 }
 
 bool HistoryItem::allowsForward() const {
+	// Protected chats are forwarded as copies (ApiWrap::sendProtectedCopies).
 	return !isService()
 		&& (isRegular() || isEphemeral())
-		&& !forbidsForward()
-		&& history()->peer->allowsForwarding()
 		&& (!_media || _media->allowsForward());
 }
 
@@ -3645,7 +3644,13 @@ bool HistoryItem::canStopPoll() const {
 }
 
 bool HistoryItem::forbidsForward() const {
-	return (_flags & MessageFlag::NoForwards);
+	// Copy / save / forward restrictions are ignored in this client.
+	return false;
+}
+
+bool HistoryItem::protectedContent() const {
+	return (_flags & MessageFlag::NoForwards)
+		|| !_history->peer->allowsForwarding();
 }
 
 bool HistoryItem::forbidsSaving() const {

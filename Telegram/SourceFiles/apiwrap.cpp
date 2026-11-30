@@ -109,8 +109,236 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/file_upload.h"
 #include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
+#include "data/data_photo_media.h"
+#include "data/data_document_media.h"
+#include "storage/storage_media_prepare.h"
+#include "styles/style_boxes.h"
+#include "base/timer.h"
+
+#include <QtCore/QDir>
 
 namespace {
+
+// Messages from chats with "restrict saving content" can't be forwarded by
+// the server, so they are re-sent as own messages: media is downloaded and
+// uploaded again, text keeps its entities. Items go one by one in order.
+class ProtectedCopier final
+	: public std::enable_shared_from_this<ProtectedCopier> {
+public:
+	ProtectedCopier(
+		not_null<Main::Session*> session,
+		const HistoryItemsList &items,
+		Api::SendAction action,
+		bool dropCaptions)
+	: _session(session)
+	, _action(action)
+	, _dropCaptions(dropCaptions)
+	, _timeout([=] { skipCurrent(); }) {
+		for (const auto &item : items) {
+			_ids.push_back(item->fullId());
+		}
+	}
+
+	void start() {
+		_self = shared_from_this();
+		_session->downloaderTaskFinished(
+		) | rpl::on_next([=] {
+			process();
+		}, _lifetime);
+		process();
+	}
+
+private:
+	static constexpr auto kItemTimeout = crl::time(180 * 1000);
+
+	void process() {
+		while (_index < _ids.size()) {
+			if (!tryCurrent()) {
+				if (!_timeout.isActive()) {
+					_timeout.callOnce(kItemTimeout);
+				}
+				return;
+			}
+			nextItem();
+		}
+		finish();
+	}
+
+	void skipCurrent() {
+		LOG(("Protected copy: item %1 timed out, skipped."
+			).arg(_ids[_index].msg.bare));
+		nextItem();
+		process();
+	}
+
+	void nextItem() {
+		_timeout.cancel();
+		_photo = nullptr;
+		_document = nullptr;
+		_downloadStarted = false;
+		_tempPath = QString();
+		++_index;
+	}
+
+	void finish() {
+		if (!_self) {
+			return;
+		}
+		_timeout.cancel();
+		_lifetime.destroy();
+		// Release ourselves outside of the current call stack.
+		crl::on_main([self = std::move(_self)] {});
+	}
+
+	[[nodiscard]] QString tempFolder() const {
+		const auto result = QDir::tempPath() + u"/64gram_copy/"_q;
+		QDir().mkpath(result);
+		return result;
+	}
+
+	[[nodiscard]] TextWithTags caption(not_null<HistoryItem*> item) const {
+		if (_dropCaptions && item->media()) {
+			return {};
+		}
+		const auto &text = item->originalText();
+		return {
+			text.text,
+			TextUtilities::ConvertEntitiesToTextTags(text.entities),
+		};
+	}
+
+	void sendText(TextWithTags text) {
+		if (text.text.isEmpty()) {
+			return;
+		}
+		auto message = Api::MessageToSend(_action);
+		message.textWithTags = std::move(text);
+		message.action.clearDraft = false;
+		_session->api().sendMessage(std::move(message));
+	}
+
+	void sendLocalFile(
+			const QString &path,
+			TextWithTags text,
+			SendMediaType type) {
+		auto list = Storage::PrepareMediaList(
+			QStringList{ path },
+			st::sendMediaPreviewSize,
+			_session->premium());
+		if (list.error != Ui::PreparedList::Error::None
+			|| list.files.empty()) {
+			LOG(("Protected copy: could not prepare '%1'.").arg(path));
+			sendText(std::move(text));
+			return;
+		}
+		list.files.front().caption = std::move(text);
+		auto action = _action;
+		action.clearDraft = false;
+		_session->api().sendFiles(std::move(list), type, nullptr, action);
+	}
+
+	// Returns false while the media is still downloading.
+	bool tryCurrent() {
+		const auto item = _session->data().message(_ids[_index]);
+		if (!item) {
+			return true;
+		}
+		const auto media = item->media();
+		const auto photo = media ? media->photo() : nullptr;
+		const auto document = media ? media->document() : nullptr;
+		if (photo && !media->webpage()) {
+			if (!_photo) {
+				_photo = photo->createMediaView();
+				photo->load(Data::PhotoSize::Large, item->fullId());
+			}
+			if (!_photo->loaded()) {
+				return photo->failed(Data::PhotoSize::Large);
+			}
+			const auto path = tempFolder() + u"photo_%1_%2.jpg"_q
+				.arg(item->history()->peer->id.value)
+				.arg(item->id.bare);
+			if (!_photo->saveToFile(path)) {
+				sendText(caption(item));
+				return true;
+			}
+			sendLocalFile(path, caption(item), SendMediaType::Photo);
+			return true;
+		} else if (document && !media->webpage()) {
+			if (document->sticker()) {
+				auto message = Api::MessageToSend(_action);
+				message.action.clearDraft = false;
+				Api::SendExistingDocument(std::move(message), document);
+				return true;
+			}
+			auto local = document->filepath(true);
+			if (local.isEmpty()) {
+				if (!_downloadStarted) {
+					_downloadStarted = true;
+					_document = document->createMediaView();
+					auto name = QFileInfo(document->filename()).fileName();
+					if (name.isEmpty()) {
+						name = document->isVoiceMessage()
+							? u"voice.ogg"_q
+							: u"file.mp4"_q;
+					}
+					_tempPath = tempFolder() + u"%1_%2_%3"_q
+						.arg(item->history()->peer->id.value)
+						.arg(item->id.bare)
+						.arg(name);
+					document->save(item->fullId(), _tempPath);
+				}
+				if (!document->loaded()) {
+					return document->cancelled();
+				}
+				local = document->filepath(true);
+				if (local.isEmpty() && QFile::exists(_tempPath)) {
+					local = _tempPath;
+				}
+				if (local.isEmpty()) {
+					return true;
+				}
+			}
+			if (document->isVoiceMessage() || document->isVideoMessage()) {
+				auto file = QFile(local);
+				if (!file.open(QIODevice::ReadOnly)) {
+					return true;
+				}
+				const auto voice = document->voice();
+				_session->api().sendVoiceMessage(
+					file.readAll(),
+					voice ? voice->waveform : VoiceWaveform(),
+					document->duration(),
+					document->isVideoMessage(),
+					_action);
+				return true;
+			}
+			const auto asMedia = document->isVideoFile()
+				|| document->isAnimation();
+			sendLocalFile(
+				local,
+				caption(item),
+				asMedia ? SendMediaType::Photo : SendMediaType::File);
+			return true;
+		}
+		// Text, or media we can't upload again (polls, geo, ...): text only.
+		sendText(caption(item));
+		return true;
+	}
+
+	const not_null<Main::Session*> _session;
+	const Api::SendAction _action;
+	const bool _dropCaptions = false;
+	std::vector<FullMsgId> _ids;
+	size_t _index = 0;
+	std::shared_ptr<Data::PhotoMedia> _photo;
+	std::shared_ptr<Data::DocumentMedia> _document;
+	bool _downloadStarted = false;
+	QString _tempPath;
+	base::Timer _timeout;
+	std::shared_ptr<ProtectedCopier> _self;
+	rpl::lifetime _lifetime;
+
+};
 
 // Save draft to the cloud with 1 sec extra delay.
 constexpr auto kSaveCloudDraftTimeout = 1000;
@@ -4005,6 +4233,31 @@ FullMsgId ApiWrap::forwardMessages(
 		draft.items,
 		draft.options);
 
+	const auto isProtected = [](not_null<HistoryItem*> item) {
+		return item->protectedContent();
+	};
+	if (ranges::any_of(draft.items, isProtected)) {
+		auto copied = HistoryItemsList();
+		auto rest = HistoryItemsList();
+		for (const auto &item : draft.items) {
+			(item->protectedContent() ? copied : rest).push_back(item);
+		}
+		sendProtectedCopies(
+			copied,
+			action,
+			(draft.options == Data::ForwardOptions::NoNamesAndCaptions));
+		draft.items = std::move(rest);
+		if (draft.items.empty()) {
+			if (successCallback) {
+				successCallback();
+			}
+			if (sentCallback) {
+				sentCallback({});
+			}
+			return {};
+		}
+	}
+
 	const auto collected = CollectForwardRanges(draft.items);
 	if (collected.empty()) {
 		if (successCallback) {
@@ -4252,6 +4505,20 @@ FullMsgId ApiWrap::forwardMessages(
 	}
 	_session->data().sendHistoryChangeNotifications();
 	return localId;
+}
+
+void ApiWrap::sendProtectedCopies(
+		const HistoryItemsList &items,
+		SendAction action,
+		bool dropCaptions) {
+	if (items.empty()) {
+		return;
+	}
+	std::make_shared<ProtectedCopier>(
+		_session,
+		items,
+		action,
+		dropCaptions)->start();
 }
 
 void ApiWrap::shareContact(

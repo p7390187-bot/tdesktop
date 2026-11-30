@@ -1894,6 +1894,11 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		if (ranges.empty()) {
 			return;
 		}
+		// Server refuses to forward from protected chats, send copies.
+		const auto copyProtected = ranges::any_of(items, [](
+				not_null<HistoryItem*> item) {
+			return item->protectedContent();
+		});
 		auto &api = history->session().api();
 		auto &histories = history->owner().histories();
 		const auto donePhraseArgs = CreateForwardedMessagePhraseArgs(
@@ -1925,6 +1930,15 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 				message.textWithTags = comment;
 				message.action.clearDraft = false;
 				api.sendMessage(std::move(message));
+			}
+
+			if (copyProtected) {
+				history->session().api().sendProtectedCopies(
+					items,
+					Api::SendAction(effectiveThread, options),
+					(forwardOptions
+						== Data::ForwardOptions::NoNamesAndCaptions));
+				continue;
 			}
 
 			const auto topicRootId = effectiveThread->topicRootId();
