@@ -1,4 +1,26 @@
-﻿# 64Gram – Based on [Telegram Desktop](https://github.com/telegramdesktop/tdesktop)
+﻿# 64Gram fork with extra privacy and media features
+
+This is an unofficial fork of [64Gram](https://github.com/TDesktop-x64/tdesktop),
+which is itself based on [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
+It is not affiliated with or endorsed by Telegram or the 64Gram authors.
+All original copyrights are kept; changes are published here under the same
+license (GPLv3 with OpenSSL exception, see [LICENSE](LICENSE) and [LEGAL](LEGAL)).
+The complete source of every build is this repository, branch `ghost-mode`.
+
+Changes in this fork (main menu, the "three lines" button):
+
+- Ghost mode: no read receipts, offline status, no typing status, no story views.
+- View-once media is shown as normal media, not reported as viewed, and saved to disk.
+- Messages deleted by others stay in the chat with a broom mark.
+- Forwarding from chats with restricted saving re-sends a copy as your own message.
+- Accent color palette for all built-in themes.
+- Group calls: personal volume slider for admins, local recording to Saved Messages,
+  microphone boost; private call recording; microphone boost for voice messages.
+- Muted looping video as chat wallpaper and as a local banner of your own profile.
+
+---
+
+# 64Gram – Based on [Telegram Desktop](https://github.com/telegramdesktop/tdesktop)
 
 The source code is published under GPLv3 with OpenSSL exception, the license is available [here][license].
 
