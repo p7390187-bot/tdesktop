@@ -1514,9 +1514,10 @@ void ApiWrap::markContentsRead(
 		QVector<MTPint>>();
 	markedIds.reserve(items.size());
 	for (const auto &item : items) {
-		if (item->keepsTtlMedia()
-			|| !item->markContentsRead(true)
-			|| !item->isRegular()) {
+		if (item->keepsTtlMedia()) {
+			item->saveTtlMediaCopy();
+			continue;
+		} else if (!item->markContentsRead(true) || !item->isRegular()) {
 			continue;
 		}
 		if (const auto channel = item->history()->peer->asChannel()) {
@@ -1544,8 +1545,10 @@ void ApiWrap::markContentsRead(
 }
 
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
-	if (item->keepsTtlMedia()
-		|| !item->markContentsRead(true)
+	if (item->keepsTtlMedia()) {
+		item->saveTtlMediaCopy();
+		return;
+	} else if (!item->markContentsRead(true)
 		|| !item->isRegular()
 		|| GetEnhancedBool("ghost_mode")) {
 		return;

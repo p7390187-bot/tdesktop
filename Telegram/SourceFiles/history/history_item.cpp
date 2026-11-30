@@ -124,6 +124,18 @@ template <typename T>
 	});
 }
 
+// save_ttl_media: incoming view-once media becomes plain media (no blur,
+// no ttl player, no burn) like in AyuGram; keptTtl still blocks the
+// "viewed" report to the sender.
+template <typename T>
+[[nodiscard]] bool KeepTtlMediaAsPlain(
+		not_null<HistoryItem*> item,
+		const T &media) {
+	return !item->out()
+		&& media.vttl_seconds().has_value()
+		&& GetEnhancedBool("save_ttl_media");
+}
+
 template <typename T>
 [[nodiscard]] PreparedServiceText PrepareErrorText(const T &data) {
 	if constexpr (!std::is_same_v<T, MTPDmessageActionEmpty>) {
@@ -435,14 +447,19 @@ std::unique_ptr<Data::Media> HistoryItem::CreateMedia(
 		}
 		return photo->match([&](const MTPDphoto &photo) -> Result {
 			using Args = Data::MediaPhoto::Args;
-			return std::make_unique<Data::MediaPhoto>(
+			const auto keep = KeepTtlMediaAsPlain(item, media);
+			auto result = std::make_unique<Data::MediaPhoto>(
 				item,
 				item->history()->owner().processPhoto(photo),
 				Args{
-					.ttlSeconds = media.vttl_seconds().value_or_empty(),
+					.ttlSeconds = (keep
+						? 0
+						: media.vttl_seconds().value_or_empty()),
 					.spoiler = (media.is_spoiler()
-						|| media.vttl_seconds().has_value()),
+						|| (!keep && media.vttl_seconds().has_value())),
 				});
+			result->keptTtl = keep;
+			return result;
 		}, [](const MTPDphotoEmpty &) -> Result {
 			return nullptr;
 		});
@@ -459,8 +476,11 @@ std::unique_ptr<Data::Media> HistoryItem::CreateMedia(
 			const auto owner = &item->history()->owner();
 			const auto data = owner->processDocument(document, list);
 			using Args = Data::MediaFile::Args;
-			return std::make_unique<Data::MediaFile>(item, data, Args{
-				.ttlSeconds = media.vttl_seconds().value_or_empty(),
+			const auto keep = KeepTtlMediaAsPlain(item, media);
+			auto result = std::make_unique<Data::MediaFile>(item, data, Args{
+				.ttlSeconds = (keep
+					? 0
+					: media.vttl_seconds().value_or_empty()),
 				.videoCover = (media.vvideo_cover()
 					? owner->processPhoto(*media.vvideo_cover()).get()
 					: nullptr),
@@ -468,9 +488,12 @@ std::unique_ptr<Data::Media> HistoryItem::CreateMedia(
 				.hasQualitiesList = list && !list->v.isEmpty(),
 				.skipPremiumEffect = media.is_nopremium(),
 				.spoiler = (media.is_spoiler()
-					|| (media.vttl_seconds().has_value()
+					|| (!keep
+						&& media.vttl_seconds().has_value()
 						&& media.is_video())),
 			});
+			result->keptTtl = keep;
+			return result;
 		}, [](const MTPDdocumentEmpty &) -> Result {
 			return nullptr;
 		});
@@ -1981,10 +2004,7 @@ bool HistoryItem::isTtlCoveredMedia() const {
 }
 
 bool HistoryItem::keepsTtlMedia() const {
-	return !out()
-		&& _media
-		&& _media->ttlSeconds()
-		&& GetEnhancedBool("save_ttl_media");
+	return _media && _media->keptTtl;
 }
 
 void HistoryItem::saveTtlMediaCopy() {
@@ -3225,12 +3245,6 @@ void HistoryItem::contributeToSlowmode(TimeId realDate) {
 void HistoryItem::clearMediaAsExpired() {
 	const auto media = this->media();
 	if (!media || !media->ttlSeconds()) {
-		return;
-	} else if (keepsTtlMedia()) {
-		saveTtlMediaCopy();
-		unarmMediaDestroy();
-		// The voice/round view drops its open link before burning.
-		_history->owner().requestItemViewRefresh(this);
 		return;
 	}
 	unarmMediaDestroy();

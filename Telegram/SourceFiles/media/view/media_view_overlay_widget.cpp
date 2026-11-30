@@ -1420,11 +1420,15 @@ void OverlayWidget::checkSingleViewMediaBurn() {
 	if (!item || item->out()) {
 		return;
 	}
+	if (item->keepsTtlMedia()) {
+		// The photo is surely loaded by the time the viewer closes.
+		item->saveTtlMediaCopy();
+		return;
+	}
 	const auto media = item->media();
 	if (media
-		&& (media->ttlSecondsSingleView() || item->keepsTtlMedia())
+		&& media->ttlSecondsSingleView()
 		&& item->isTtlCoveredMedia()) {
-		// With save_ttl_media this only stores a copy, nothing burns.
 		item->clearMediaAsExpired();
 	}
 }

@@ -275,6 +275,9 @@ public:
 	[[nodiscard]] virtual crl::time ttlSeconds() const;
 	[[nodiscard]] bool ttlSecondsSingleView() const;
 
+	// Incoming view-once media kept as plain media (save_ttl_media).
+	bool keptTtl = false;
+
 	[[nodiscard]] virtual bool consumeMessageText(
 		const TextWithEntities &text);
 	[[nodiscard]] virtual TextWithEntities consumedMessageText() const;
