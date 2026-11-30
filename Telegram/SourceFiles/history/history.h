@@ -285,6 +285,8 @@ public:
 
 	MsgId minMsgId() const;
 	MsgId maxMsgId() const;
+	// Slice contains the last known message (bottom of the history).
+	[[nodiscard]] bool reachesBottom(const QVector<MTPMessage> &slice) const;
 	MsgId msgIdForRead() const;
 	HistoryItem *lastEditableMessage() const;
 

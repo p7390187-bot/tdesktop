@@ -1,4 +1,4 @@
-﻿/*
+/*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
 
@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_bottom_info.h"
+#include "ghost/deleted_messages.h"
 
 #include "ui/chat/message_bubble.h"
 #include "ui/chat/chat_style.h"
@@ -511,7 +512,10 @@ void BottomInfo::layoutDateText() {
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: QLocale().toString(_data.date.time(), GetEnhancedBool("show_seconds") ? QLocale::system().timeFormat(QLocale::LongFormat).remove("t") : QLocale::system().timeFormat(QLocale::ShortFormat))) + _data.msgId;
-	const auto afterAuthor = prefix + date;
+	const auto deletedDate = (_data.flags & Data::Flag::Deleted)
+		? (QString::fromUtf8("\xF0\x9F\xA7\xB9 ") + date) // broom
+		: date;
+	const auto afterAuthor = prefix + deletedDate;
 	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
 	const auto authorWidth = st::msgDateFont->width(author);
 	const auto maxWidth = st::maxSignatureSize;
@@ -523,9 +527,9 @@ void BottomInfo::layoutDateText() {
 	const auto full = (_data.flags & Data::Flag::Sponsored)
 		? QString()
 		: (_data.flags & Data::Flag::Imported)
-		? (date + ' ' + tr::lng_imported(tr::now))
+		? (deletedDate + ' ' + tr::lng_imported(tr::now))
 		: name.isEmpty()
-		? date
+		? deletedDate
 		: (name + afterAuthor);
 	auto helper = Ui::Text::CustomEmojiHelper(
 		Core::TextContext({ .session = &_reactionsOwner->session() }));
@@ -678,6 +682,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (item->isSponsored()) {
 		result.flags |= Flag::Sponsored;
+	}
+	if (DeletedMessages::IsDeleted(item)) {
+		result.flags |= Flag::Deleted;
 	}
 	if (item->isPinned() && message->context() != Context::Pinned) {
 		result.flags |= Flag::Pinned;

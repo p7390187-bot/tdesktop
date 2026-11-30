@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_panel.h"
 #include "window/themes/window_theme.h"
 #include "window/themes/window_themes_embedded.h"
+#include "ghost/deleted_messages.h"
 #include "ui/widgets/color_editor.h"
 #include "ui/layers/generic_box.h"
 #include "core/core_settings.h"
@@ -941,6 +942,17 @@ void MainMenu::setupMenu() {
 	)->setClickedCallback([=] {
 		ShowAccentPaletteBox(_controller);
 	});
+
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\xA1\xD0\xBE\xD1\x85\xD1\x80\xD0\xB0\xD0\xBD\xD1\x8F\xD1\x82\xD1\x8C\x20\xD1\x83\xD0\xB4\xD0\xB0\xD0\xBB\xD1\x91\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xB5")),
+		{ &st::menuIconDelete }
+	)->toggleOn(rpl::single(DeletedMessages::Enabled())
+	)->toggledChanges(
+	) | rpl::filter([=](bool keep) {
+		return (keep != DeletedMessages::Enabled());
+	}) | rpl::on_next([=](bool keep) {
+		DeletedMessages::SetEnabled(keep);
+	}, lifetime());
 
 	// "Сохранять одноразовые медиа".
 	addAction(

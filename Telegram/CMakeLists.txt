@@ -1254,6 +1254,8 @@ PRIVATE
     history/view/history_view_view_button.h
     history/view/history_view_welcome_messages_section.cpp
     history/view/history_view_welcome_messages_section.h
+    ghost/deleted_messages.cpp
+    ghost/deleted_messages.h
     history/history.cpp
     history/history.h
     history/history_drag_area.cpp

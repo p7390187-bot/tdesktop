@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
+#include "ghost/deleted_messages.h"
 
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_item_preview.h"
@@ -616,6 +617,7 @@ not_null<HistoryItem*> History::createItem(
 		bool detachExistingItem,
 		bool newMessage) {
 	owner().fillMessagePeers(peer->id, message);
+	DeletedMessages::Remember(this, id, message);
 	if (const auto result = owner().message(peer, id)) {
 		if (detachExistingItem) {
 			result->removeMainView(Data::ViewRemovalReason::Detached);
@@ -1937,6 +1939,19 @@ void History::addEdgesToSharedMedia() {
 	}
 }
 
+bool History::reachesBottom(const QVector<MTPMessage> &slice) const {
+	const auto last = lastMessage();
+	if (!last) {
+		return false;
+	}
+	for (const auto &message : slice) {
+		if (IdFromMessage(message) >= last->id) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 	if (slice.isEmpty()) {
 		_loadedAtTop = true;
@@ -1954,7 +1969,9 @@ void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	auto merged = slice;
+	DeletedMessages::Merge(this, merged, !maxMsgId() && reachesBottom(slice));
+	if (const auto added = createItems(merged); !added.empty()) {
 		addCreatedOlderSlice(added);
 	} else {
 		// If no items were added it means we've loaded everything old.
@@ -1996,7 +2013,9 @@ void History::addNewerSlice(const QVector<MTPMessage> &slice) {
 		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	auto merged = slice;
+	DeletedMessages::Merge(this, merged, reachesBottom(slice));
+	if (const auto added = createItems(merged); !added.empty()) {
 		Assert(!isBuildingFrontBlock());
 
 		for (const auto &item : added) {

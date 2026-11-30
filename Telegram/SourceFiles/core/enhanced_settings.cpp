@@ -4,6 +4,7 @@ the unofficial app based on Telegram Desktop.
 For license and copyright information please follow this link:
 https://github.com/TDesktop-x64/tdesktop/blob/dev/LEGAL
 */
+#include "ghost/deleted_messages.h"
 #include "core/enhanced_settings.h"
 
 #include "mainwindow.h"
@@ -321,6 +322,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("send_unformatted"), false);
 		settings.insert(qsl("ghost_mode"), false);
 		settings.insert(qsl("save_ttl_media"), false);
+		settings.insert(qsl("save_deleted"), true);
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
@@ -378,6 +380,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("send_unformatted"), GetEnhancedBool("send_unformatted"));
 		settings.insert(qsl("ghost_mode"), GetEnhancedBool("ghost_mode"));
 		settings.insert(qsl("save_ttl_media"), GetEnhancedBool("save_ttl_media"));
+		settings.insert(qsl("save_deleted"), DeletedMessages::Enabled());
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
