@@ -192,6 +192,13 @@ struct ParticipantVideoParams;
 [[nodiscard]] uint32 GetAdditionalAudioSsrc(
 	const std::shared_ptr<ParticipantVideoParams> &params);
 
+namespace AudioTap {
+class Tap;
+class Recorder;
+} // namespace AudioTap
+
+[[nodiscard]] std::shared_ptr<AudioTap::Tap> MakeAudioTap();
+
 class GroupCall final
 	: public base::has_weak_ptr
 	, private Webrtc::CaptureMuteTracker {
@@ -457,6 +464,9 @@ public:
 
 	void toggleMute(const Group::MuteRequest &data);
 	void changeVolume(const Group::VolumeRequest &data);
+	// Local recording of what is heard + own microphone, sent to Saved.
+	[[nodiscard]] bool localRecording() const;
+	void toggleLocalRecording();
 	// Volume only for this client, on top of the cloud one (admins too).
 	void changePersonalVolume(not_null<PeerData*> peer, int volume);
 	[[nodiscard]] int personalVolume(not_null<PeerData*> peer) const;
@@ -808,6 +818,8 @@ private:
 	bool _reloadedStaleCall = false;
 	int _singleSourceVolume = 0;
 	base::flat_map<PeerId, int> _personalVolumes;
+	std::shared_ptr<AudioTap::Tap> _audioTap = MakeAudioTap();
+	std::shared_ptr<AudioTap::Recorder> _localRecorder;
 
 	SubChainState _subchains[kSubChainsCount];
 

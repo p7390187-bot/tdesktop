@@ -67,6 +67,13 @@ enum class CallType {
 	Outgoing,
 };
 
+namespace AudioTap {
+class Tap;
+class Recorder;
+} // namespace AudioTap
+
+[[nodiscard]] std::shared_ptr<AudioTap::Tap> MakeAudioTap();
+
 class Call final
 	: public base::has_weak_ptr
 	, private Webrtc::CaptureMuteTracker {
@@ -383,6 +390,9 @@ private:
 	std::vector<not_null<PeerData*>> _conferenceParticipants;
 
 	std::unique_ptr<tgcalls::Instance> _instance;
+	std::shared_ptr<AudioTap::Tap> _audioTap = MakeAudioTap();
+	// "record_calls": every private call goes to Saved Messages.
+	std::shared_ptr<AudioTap::Recorder> _recorder;
 	std::shared_ptr<tgcalls::VideoCaptureInterface> _videoCapture;
 	QString _videoCaptureDeviceId;
 	bool _videoCaptureIsScreencast = false;

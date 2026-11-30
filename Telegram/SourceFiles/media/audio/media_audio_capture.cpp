@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/audio/media_audio_capture.h"
+#include "calls/calls_audio_tap.h"
 
 #include "media/audio/media_audio_capture_common.h"
 #include "media/audio/media_audio_ffmpeg_loader.h"
@@ -650,7 +651,12 @@ void Instance::Inner::process() {
 		if (ErrorHappened(d->device)) {
 			fail();
 			return;
-		} else if (_externalProcessing) {
+		}
+		Calls::AudioTap::ApplyGain(
+			reinterpret_cast<int16*>(_captured.data() + s),
+			size_t(samples),
+			Calls::AudioTap::GainFromDb(Calls::AudioTap::BoostDb(false)));
+		if (_externalProcessing) {
 			_externalProcessing({
 				.finished = crl::now(),
 				.samples = base::take(_captured),

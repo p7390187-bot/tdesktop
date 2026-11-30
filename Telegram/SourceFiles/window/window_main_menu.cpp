@@ -70,6 +70,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme.h"
 #include "window/themes/window_themes_embedded.h"
 #include "ghost/deleted_messages.h"
+#include "calls/calls_audio_tap.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/labels.h"
+#include "styles/style_layers.h"
+#include "styles/style_boxes.h"
 #include "ui/widgets/color_editor.h"
 #include "ui/layers/generic_box.h"
 #include "core/core_settings.h"
@@ -698,6 +703,40 @@ void ApplyAccentToAllThemes(std::optional<QColor> color) {
 	KeepApplied();
 }
 
+void ShowMicBoostBox(
+		not_null<Window::SessionController*> controller,
+		bool forCalls) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(forCalls ? QString::fromUtf8("\xD0\xA3\xD1\x81\xD0\xB8\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5\x20\xD0\xBC\xD0\xB8\xD0\xBA\xD1\x80\xD0\xBE\xD1\x84\xD0\xBE\xD0\xBD\xD0\xB0\x20\x28\xD0\xB7\xD0\xB2\xD0\xBE\xD0\xBD\xD0\xBA\xD0\xB8\x20\xD0\xB8\x20\xD0\x93\xD0\xA7\x29") : QString::fromUtf8("\xD0\xA3\xD1\x81\xD0\xB8\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5\x20\xD0\xBC\xD0\xB8\xD0\xBA\xD1\x80\xD0\xBE\xD1\x84\xD0\xBE\xD0\xBD\xD0\xB0\x20\x28\xD0\xB3\xD0\xBE\xD0\xBB\xD0\xBE\xD1\x81\xD0\xBE\xD0\xB2\xD1\x8B\xD0\xB5\x20\xD0\xB8\x20\xD0\xBA\xD1\x80\xD1\x83\xD0\xB6\xD0\xBA\xD0\xB8\x29")));
+		const auto label = box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			QString(),
+			st::boxLabel));
+		const auto update = [=](int db) {
+			label->setText(QString::number(db) + QString::fromUtf8("\x20\xD0\xB4\xD0\x91"));
+		};
+		const auto start = Calls::AudioTap::BoostDb(forCalls);
+		update(start);
+		const auto slider = box->addRow(
+			object_ptr<Ui::MediaSlider>(box, st::defaultContinuousSlider),
+			st::boxRowPadding + QMargins(0, st::boxLittleSkip, 0, 0));
+		slider->resize(slider->width(), st::defaultContinuousSlider.seekSize.height());
+		slider->setPseudoDiscrete(
+			Calls::AudioTap::kMaxBoostDb + 1,
+			[](int index) { return index; },
+			start,
+			[=](int db) {
+				update(db);
+				Calls::AudioTap::SetBoostDb(forCalls, db);
+			});
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			QString::fromUtf8("\xD0\x91\xD0\xBE\xD0\xBB\xD1\x8C\xD1\x88\xD0\xB5\x20\x7E\x33\x30\x20\xD0\xB4\xD0\x91\x20\xD0\xB7\xD0\xB2\xD1\x83\xD0\xBA\x20\xD0\xBE\xD0\xB1\xD1\x8B\xD1\x87\xD0\xBD\xD0\xBE\x20\xD1\x85\xD1\x80\xD0\xB8\xD0\xBF\xD0\xB8\xD1\x82\x3A\x20\xD0\xB3\xD1\x80\xD0\xBE\xD0\xBC\xD1\x87\xD0\xB5\x20\xD1\x83\xD0\xB6\xD0\xB5\x20\xD0\xBD\xD0\xB5\xD0\xBA\xD1\x83\xD0\xB4\xD0\xB0\x2C\x20\xD1\x81\xD0\xB8\xD0\xB3\xD0\xBD\xD0\xB0\xD0\xBB\x20\xD1\x83\xD0\xBF\xD0\xB8\xD1\x80\xD0\xB0\xD0\xB5\xD1\x82\xD1\x81\xD1\x8F\x20\xD0\xB2\x20\xD0\xBF\xD1\x80\xD0\xB5\xD0\xB4\xD0\xB5\xD0\xBB\x2E"),
+			st::boxDividerLabel));
+		box->addButton(tr::lng_box_ok(), [=] { box->closeBox(); });
+	}));
+}
+
 void ShowAccentPaletteBox(not_null<Window::SessionController*> controller) {
 	using namespace Window::Theme;
 	const auto schemes = EmbeddedThemes();
@@ -952,6 +991,24 @@ void MainMenu::setupMenu() {
 		return (keep != DeletedMessages::Enabled());
 	}) | rpl::on_next([=](bool keep) {
 		DeletedMessages::SetEnabled(keep);
+	}, lifetime());
+
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\xA3\xD1\x81\xD0\xB8\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5\x20\xD0\xBC\xD0\xB8\xD0\xBA\xD1\x80\xD0\xBE\xD1\x84\xD0\xBE\xD0\xBD\xD0\xB0\x20\xD0\xB2\x20\xD1\x87\xD0\xB0\xD1\x82\xD0\xB0\xD1\x85")),
+		{ &st::menuIconUnmute }
+	)->setClickedCallback([=] {
+		ShowMicBoostBox(_controller, false);
+	});
+	addAction(
+		rpl::single(QString::fromUtf8("\xD0\x97\xD0\xB0\xD0\xBF\xD0\xB8\xD1\x81\xD1\x8B\xD0\xB2\xD0\xB0\xD1\x82\xD1\x8C\x20\xD0\xB7\xD0\xB2\xD0\xBE\xD0\xBD\xD0\xBA\xD0\xB8\x20\xD0\xB2\x20\xD0\x98\xD0\xB7\xD0\xB1\xD1\x80\xD0\xB0\xD0\xBD\xD0\xBD\xD0\xBE\xD0\xB5")),
+		{ &st::menuIconPhone }
+	)->toggleOn(rpl::single(GetEnhancedBool("record_calls"))
+	)->toggledChanges(
+	) | rpl::filter([=](bool record) {
+		return (record != GetEnhancedBool("record_calls"));
+	}) | rpl::on_next([=](bool record) {
+		SetEnhancedValue("record_calls", record);
+		EnhancedSettings::Write();
 	}, lifetime());
 
 	// "Сохранять одноразовые медиа".

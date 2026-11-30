@@ -1,4 +1,4 @@
-﻿/*
+/*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
 
@@ -55,6 +55,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_calls.h"
 #include "styles/style_settings.h"
+#include "calls/calls_audio_tap.h"
 
 #include <QtGui/QGuiApplication>
 #include <core/enhanced_settings.h>
@@ -391,6 +392,34 @@ void SettingsBox(
 			call->setNoiseSuppression(enabled);
 			Core::App().saveSettingsDelayed();
 		}, layout->lifetime());
+
+		{
+			// Microphone boost for voice chats and calls, 0..100 dB.
+			const auto boostLabel = layout->add(
+				object_ptr<Ui::LabelSimple>(
+					layout,
+					st::groupCallDelayLabel),
+				st::groupCallDelayLabelMargin);
+			const auto boostText = [=](int db) {
+				boostLabel->setText(QString::fromUtf8("\xD0\xA3\xD1\x81\xD0\xB8\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xB8\xD0\xB5\x20\xD0\xBC\xD0\xB8\xD0\xBA\xD1\x80\xD0\xBE\xD1\x84\xD0\xBE\xD0\xBD\xD0\xB0\x3A\x20") + QString::number(db) + QString::fromUtf8("\x20\xD0\xB4\xD0\x91"));
+			};
+			const auto boostStart = AudioTap::BoostDb(true);
+			boostText(boostStart);
+			const auto boostSlider = layout->add(
+				object_ptr<Ui::MediaSlider>(
+					layout,
+					st::groupCallDelaySlider),
+				st::groupCallDelayMargin);
+			boostSlider->resize(st::groupCallDelaySlider.seekSize);
+			boostSlider->setPseudoDiscrete(
+				AudioTap::kMaxBoostDb + 1,
+				[](int index) { return index; },
+				boostStart,
+				[=](int db) {
+					boostText(db);
+					AudioTap::SetBoostDb(true, db);
+				});
+		}
 
 	AddButtonWithIcon(
 		layout,

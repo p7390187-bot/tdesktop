@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/calls_call.h"
+#include "calls/calls_audio_tap.h"
+#include <QtCore/QDateTime>
+#include "settings.h"
 
 #include "apiwrap.h"
 #include "base/openssl_help.h"
@@ -1212,9 +1215,23 @@ void Call::createAndStartController(const MTPDphoneCall &call) {
 				sendSignalingData(bytes);
 			});
 		},
-		.createAudioDeviceModule = Webrtc::AudioDeviceModuleCreator(
-			saveSetDeviceIdCallback),
+		.createAudioDeviceModule = AudioTap::WrappedCreator(
+			saveSetDeviceIdCallback,
+			_audioTap),
 	};
+	if (GetEnhancedBool("record_calls") && !_recorder) {
+		auto recorder = std::make_shared<AudioTap::Recorder>(
+			&_user->session(),
+			QString::fromUtf8("\xD0\x97\xD0\xB2\xD0\xBE\xD0\xBD\xD0\xBE\xD0\xBA\x3A\x20")
+				+ _user->name()
+				+ u" "_q
+				+ QDateTime::currentDateTime().toString(
+					u"dd.MM.yyyy HH:mm"_q));
+		if (recorder->start()) {
+			_recorder = recorder;
+			_audioTap->setSink(recorder);
+		}
+	}
 	if (Logs::DebugEnabled()) {
 		const auto callLogFolder = cWorkingDir() + u"DebugLogs"_q;
 		const auto callLogPath = callLogFolder + u"/last_call_log.txt"_q;
@@ -1718,6 +1735,10 @@ void Call::destroyController() {
 
 Call::~Call() {
 	destroyController();
+	if (_recorder) {
+		_audioTap->setSink(nullptr);
+		_recorder->finish();
+	}
 }
 
 void UpdateConfig(const std::string &data) {

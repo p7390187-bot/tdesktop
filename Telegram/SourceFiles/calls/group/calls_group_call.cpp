@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/group/calls_group_call.h"
+#include "calls/calls_audio_tap.h"
+#include <QtCore/QDateTime>
 
 #include "calls/group/calls_group_common.h"
 #include "calls/group/calls_group_messages.h"
@@ -752,6 +754,10 @@ void GroupCall::processConferenceStart(StartConferenceInfo conference) {
 }
 
 GroupCall::~GroupCall() {
+	if (_localRecorder) {
+		_audioTap->setSink(nullptr);
+		_localRecorder->finish();
+	}
 	_e2e = nullptr;
 	destroyScreencast();
 	destroyController();
@@ -3107,8 +3113,9 @@ bool GroupCall::tryCreateController() {
 		},
 		.initialInputDeviceId = captureDeviceIdInitial.value.toStdString(),
 		.initialOutputDeviceId = playbackDeviceIdInitial.value.toStdString(),
-		.createAudioDeviceModule = Webrtc::AudioDeviceModuleCreator(
-			saveSetDeviceIdCallback),
+		.createAudioDeviceModule = AudioTap::WrappedCreator(
+			saveSetDeviceIdCallback,
+			_audioTap),
 		.videoCapture = _cameraCapture,
 		.requestCurrentTime = [=, call = base::make_weak(this)](
 				std::function<void(int64_t)> done) {
@@ -4068,6 +4075,30 @@ void GroupCall::changeVolume(const Group::VolumeRequest &data) {
 	} else {
 		editParticipant(data.peer, false, data.volume);
 	}
+}
+
+bool GroupCall::localRecording() const {
+	return (_localRecorder != nullptr);
+}
+
+void GroupCall::toggleLocalRecording() {
+	if (_localRecorder) {
+		_audioTap->setSink(nullptr);
+		base::take(_localRecorder)->finish();
+		return;
+	}
+	const auto title = QString::fromUtf8("\xD0\x97\xD0\xB0\xD0\xBF\xD0\xB8\xD1\x81\xD1\x8C\x20\xD0\xB3\xD0\xBE\xD0\xBB\xD0\xBE\xD1\x81\xD0\xBE\xD0\xB2\xD0\xBE\xD0\xB3\xD0\xBE\x20\xD1\x87\xD0\xB0\xD1\x82\xD0\xB0\x3A\x20")
+		+ _peer->name()
+		+ u" "_q
+		+ QDateTime::currentDateTime().toString(u"dd.MM.yyyy HH:mm"_q);
+	auto recorder = std::make_shared<AudioTap::Recorder>(
+		&_peer->session(),
+		title);
+	if (!recorder->start()) {
+		return;
+	}
+	_localRecorder = recorder;
+	_audioTap->setSink(recorder);
 }
 
 int GroupCall::personalVolume(not_null<PeerData*> peer) const {

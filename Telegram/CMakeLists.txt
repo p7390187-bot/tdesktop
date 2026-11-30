@@ -505,6 +505,8 @@ PRIVATE
     calls/group/calls_volume_item.h
     calls/calls_box_controller.cpp
     calls/calls_box_controller.h
+    calls/calls_audio_tap.cpp
+    calls/calls_audio_tap.h
     calls/calls_call.cpp
     calls/calls_call.h
     calls/calls_emoji_fingerprint.cpp

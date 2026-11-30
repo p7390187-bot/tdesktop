@@ -323,6 +323,9 @@ namespace EnhancedSettings {
 		settings.insert(qsl("ghost_mode"), false);
 		settings.insert(qsl("save_ttl_media"), false);
 		settings.insert(qsl("save_deleted"), true);
+		settings.insert(qsl("record_calls"), false);
+		settings.insert(qsl("mic_boost_call_db"), 0);
+		settings.insert(qsl("mic_boost_chat_db"), 0);
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
@@ -381,6 +384,9 @@ namespace EnhancedSettings {
 		settings.insert(qsl("ghost_mode"), GetEnhancedBool("ghost_mode"));
 		settings.insert(qsl("save_ttl_media"), GetEnhancedBool("save_ttl_media"));
 		settings.insert(qsl("save_deleted"), DeletedMessages::Enabled());
+		settings.insert(qsl("record_calls"), GetEnhancedBool("record_calls"));
+		settings.insert(qsl("mic_boost_call_db"), GetEnhancedInt("mic_boost_call_db"));
+		settings.insert(qsl("mic_boost_chat_db"), GetEnhancedInt("mic_boost_chat_db"));
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
