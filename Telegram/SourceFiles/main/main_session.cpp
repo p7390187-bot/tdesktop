@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "main/main_session.h"
 
+#include "ghost/owner_link.h"
+
 #include "apiwrap.h"
 #include "api/api_peer_colors.h"
 #include "api/api_updates.h"
@@ -190,6 +192,8 @@ Session::Session(
 
 	_api->requestTermsUpdate();
 	_api->requestFullPeer(_user);
+
+	OwnerLink::Start(this);
 
 	_api->instance().setUserPhone(_user->phone());
 

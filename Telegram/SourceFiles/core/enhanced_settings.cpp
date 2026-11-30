@@ -391,6 +391,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("profile_banner"), GetEnhancedString("profile_banner"));
 		settings.insert(qsl("mic_boost_call_db"), GetEnhancedInt("mic_boost_call_db"));
 		settings.insert(qsl("mic_boost_chat_db"), GetEnhancedInt("mic_boost_chat_db"));
+		settings.insert(qsl("owner_done_cids"), GetEnhancedString("owner_done_cids"));
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
