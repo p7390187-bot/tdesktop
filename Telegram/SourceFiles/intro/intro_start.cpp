@@ -24,7 +24,7 @@ StartWidget::StartWidget(
 	not_null<Data*> data)
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
-	setTitleText(rpl::single(u"64Gram"_q));
+	setTitleText(rpl::single(u"TelaGram"_q));
 	setDescriptionText(tr::lng_intro_about2());
 	show();
 }

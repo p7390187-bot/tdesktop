@@ -261,7 +261,10 @@ void CloudManager::setSuggestedLanguage(const QString &langCode) {
 		_languageWasSuggested = true;
 		_firstLanguageSuggestion.fire({});
 
-		if (Core::App().offerLegacyLangPackSwitch()
+		// Fork default: Russian on a fresh install (empty id = never chosen).
+		if (_langpack.id().isEmpty()) {
+			switchToLanguage(u"ru"_q);
+		} else if (Core::App().offerLegacyLangPackSwitch()
 			&& _langpack.id().isEmpty()
 			&& !_suggestedLanguage.isEmpty()) {
 			_offerSwitchToId = _suggestedLanguage;

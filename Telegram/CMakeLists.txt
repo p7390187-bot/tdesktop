@@ -2864,7 +2864,7 @@ endif()
 if (build_macstore)
     set(bundle_identifier "io.github.tdesktop_x64.TDesktop")
     set(bundle_entitlements "Telegram Lite.entitlements")
-    set(output_name "64Gram")
+    set(output_name "TelaGram")
     target_link_options(Telegram
     PRIVATE
         -F${libs_loc}/breakpad/src/client/mac/build/Release
@@ -2885,7 +2885,7 @@ else()
         set(bundle_identifier "com.tdesktop.Telegram")
     endif()
     set(bundle_entitlements "Telegram.entitlements")
-    set(output_name "64Gram")
+    set(output_name "TelaGram")
 endif()
 
 if (CMAKE_GENERATOR STREQUAL Xcode)
@@ -2927,11 +2927,16 @@ PRIVATE
     G_LOG_DOMAIN="Telegram"
 )
 
+# Fork: CI build number (github.run_number) for the GitHub-release update check.
+if (DEFINED ENV{TELAGRAM_BUILD} AND "$ENV{TELAGRAM_BUILD}" MATCHES "^[0-9]+$")
+    target_compile_definitions(Telegram PRIVATE TELAGRAM_BUILD=$ENV{TELAGRAM_BUILD})
+endif()
+
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if (APPLE
     OR is_multi_config
     OR NOT CMAKE_EXECUTABLE_SUFFIX STREQUAL ""
-    OR NOT "${output_name}" STREQUAL "64Gram")
+    OR NOT "${output_name}" STREQUAL "TelaGram")
     set(output_folder ${CMAKE_BINARY_DIR})
 else()
     set(output_folder ${CMAKE_BINARY_DIR}/bin)

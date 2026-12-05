@@ -60,7 +60,11 @@ jobs:
         qt: [""]
         generator: [""]
 
+    permissions:
+      contents: write
+
     env:
+      TELAGRAM_BUILD: ${{ github.run_number }}
       UPLOAD_ARTIFACT: "true"
       ONLY_CACHE: "false"
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
@@ -317,7 +321,7 @@ jobs:
         run: |
           set OUT=%TBUILD%\%REPO_NAME%\out\Release
           mkdir artifact
-          move %OUT%\64Gram.exe artifact/
+          move %OUT%\TelaGram.exe artifact/
           move %OUT%\Updater.exe artifact/
       - uses: actions/upload-artifact@v7
         name: Upload artifact.
@@ -342,6 +346,15 @@ jobs:
         name: Upload installer.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
         with:
-          name: 64Gram setup
+          name: TelaGram setup
           path: setup\
           retention-days: 7
+      - name: Publish release.
+        if: github.ref == 'refs/heads/ghost-mode' && env.UPLOAD_ARTIFACT == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="b${{ github.run_number }}"
+          gh release create "$tag" setup/*.exe -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "TelaGram Desktop $tag" --notes "TelaGram Desktop, build $tag (${GITHUB_SHA::7})."

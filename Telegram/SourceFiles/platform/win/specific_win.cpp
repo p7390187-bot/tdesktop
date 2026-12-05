@@ -479,8 +479,8 @@ void AutostartToggle(bool enabled, Fn<void(bool)> done) {
 		silent,
 		FOLDERID_Startup,
 		L"-autostart",
-		L"64Gram autorun link.\n"
-		"You can disable autorun in 64Gram settings.");
+		L"TelaGram autorun link.\n"
+		"You can disable autorun in TelaGram settings.");
 	if (done) {
 		done(enabled && success);
 	}
@@ -794,8 +794,8 @@ void psSendToMenu(bool send, bool silent) {
 		silent,
 		FOLDERID_SendTo,
 		L"--",
-		L"64Gram send to link.\n"
-		"You can disable send to menu item in 64Gram settings.");
+		L"TelaGram send to link.\n"
+		"You can disable send to menu item in TelaGram settings.");
 }
 
 // Stub while we still support Windows 7.

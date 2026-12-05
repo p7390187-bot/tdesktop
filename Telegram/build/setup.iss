@@ -1,9 +1,9 @@
-#define MyAppShortName "64Gram Ghost"
-#define MyAppName "64Gram"
-#define MyAppGroupName "64Gram Ghost"
-#define MyAppPublisher "64Gram"
-#define MyAppURL "https://github.com/TDesktop-x64"
-#define MyAppExeName "64Gram.exe"
+#define MyAppShortName "TelaGram"
+#define MyAppName "TelaGram"
+#define MyAppGroupName "TelaGram"
+#define MyAppPublisher "TelaGram"
+#define MyAppURL "https://github.com/p7390187-bot/tdesktop"
+#define MyAppExeName "TelaGram.exe"
 ; Fork: own AppId, so it never upgrades/uninstalls (and wipes tdata of) an official 64Gram install.
 #define MyAppId "ED78B07D-B951-440F-8EBE-2786EAE23692"
 #define CurrentYear GetDateTimeString('yyyy','','')
@@ -39,15 +39,17 @@ VersionInfoVersion={#MyAppVersion}.0
 CloseApplications=force
 DisableDirPage=no
 DisableProgramGroupPage=no
+; Rebrand: old installs used the "64Gram Ghost" group; move shortcuts to the new one.
+UsePreviousGroup=no
 WizardStyle=modern
 
 #ifndef MyOutputBaseFilename
   #if MyBuildTarget == "winarm"
-    #define MyOutputBaseFilename "64Gram-arm64." + MyAppVersionFull
+    #define MyOutputBaseFilename "TelaGram-setup-arm64." + MyAppVersionFull
   #elif MyBuildTarget == "win64"
-    #define MyOutputBaseFilename "64Gram-x64." + MyAppVersionFull
+    #define MyOutputBaseFilename "TelaGram-setup-x64." + MyAppVersionFull
   #else
-    #define MyOutputBaseFilename "64Gram." + MyAppVersionFull
+    #define MyOutputBaseFilename "TelaGram-setup." + MyAppVersionFull
   #endif
 #endif
 OutputBaseFilename={#MyOutputBaseFilename}
@@ -97,6 +99,12 @@ Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Task
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[InstallDelete]
+; Rebrand from "64Gram Ghost": same AppId and folder (tdata kept), drop the old exe and shortcuts.
+Type: files; Name: "{app}4Gram.exe"
+Type: filesandordirs; Name: "{userprograms}4Gram Ghost"
+Type: files; Name: "{userdesktop}4Gram Ghost.lnk"
 
 [UninstallDelete]
 Type: files; Name: "{app}\data"

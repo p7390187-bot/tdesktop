@@ -51,11 +51,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "64Gram"
-            VALUE "FileDescription", "64Gram Updater"
+            VALUE "CompanyName", "TelaGram"
+            VALUE "FileDescription", "TelaGram Updater"
             VALUE "FileVersion", "1.2.13.0"
             VALUE "LegalCopyright", "Copyright (C) 2014-2022"
-            VALUE "ProductName", "64Gram"
+            VALUE "ProductName", "TelaGram"
             VALUE "ProductVersion", "1.2.13.0"
         END
     END

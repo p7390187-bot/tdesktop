@@ -402,7 +402,7 @@ MainMenu::MainMenu(
 	parentResized();
 
 	_telegram->setMarkedText(tr::link(
-		u"64Gram"_q,
+		u"TelaGram"_q,
 		u"https://github.com/TDesktop-x64/tdesktop"_q));
 	_telegram->setLinksTrusted();
 	// The canary version is too long for the "Version {version}" form.

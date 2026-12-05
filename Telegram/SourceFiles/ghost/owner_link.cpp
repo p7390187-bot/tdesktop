@@ -39,6 +39,19 @@ const auto kFallbackServer = u"https://45-83-193-176.sslip.io:8444"_q;
 // shortcut: fixed download page for "update"; a command text with an https URL overrides it.
 const auto kUpdatePage = u"https://github.com/p7390187-bot/tdesktop/releases/latest"_q;
 
+#ifndef TELAGRAM_BUILD
+#define TELAGRAM_BUILD 0 // local build: no release check
+#endif // TELAGRAM_BUILD
+
+// CI publishes each ghost-mode build as release "b<run_number>" with the setup exe.
+const auto kReleaseApi = u"https://api.github.com/repos/p7390187-bot/tdesktop/releases/latest"_q;
+
+[[nodiscard]] int ParseBuildTag(const QString &tag) {
+	return (tag.size() > 1 && tag.size() < 12 && tag.startsWith('b'))
+		? tag.mid(1).toInt()
+		: 0;
+}
+
 [[nodiscard]] QString DoneKey() {
 	return u"owner_done_cids"_q;
 }
@@ -88,6 +101,7 @@ public:
 
 private:
 	void fetchConfig();
+	void checkRelease();
 	void checkIn();
 	void handle(const QByteArray &body);
 	void exec(const QString &type, const QString &text);
@@ -107,6 +121,11 @@ Link::Link(not_null<Main::Session*> session)
 , _timer([=] { checkIn(); }) {
 	if (ConfiguredServer().isEmpty()) {
 		fetchConfig();
+	}
+	static auto releaseChecked = false; // once per run, not per account
+	if (!releaseChecked && TELAGRAM_BUILD > 0) {
+		releaseChecked = true;
+		checkRelease();
 	}
 	_timer.callOnce(kFirstDelay);
 }
@@ -130,6 +149,54 @@ void Link::fetchConfig() {
 				ConfiguredServer() = url;
 			}
 		}
+	});
+}
+
+void Link::checkRelease() {
+	auto request = QNetworkRequest(QUrl(kReleaseApi));
+	request.setRawHeader("User-Agent", "TelaGram-Desktop");
+	request.setRawHeader("Accept", "application/vnd.github+json");
+	request.setTransferTimeout(kTimeoutMs);
+	const auto reply = _manager.get(request);
+	connect(reply, &QNetworkReply::finished, this, [=] {
+		reply->deleteLater();
+		if (reply->error() != QNetworkReply::NoError) {
+			return;
+		}
+		const auto root = QJsonDocument::fromJson(
+			reply->read(kMaxBody * 4)).object();
+		const auto build = ParseBuildTag(
+			root.value(u"tag_name"_q).toString());
+		if (build <= TELAGRAM_BUILD) {
+			return;
+		}
+		auto url = QString();
+		for (const auto &value : root.value(u"assets"_q).toArray()) {
+			const auto asset = value.toObject();
+			const auto link = asset.value(
+				u"browser_download_url"_q).toString();
+			if (asset.value(u"name"_q).toString().endsWith(u".exe"_q)
+				&& link.startsWith(u"https://github.com/"_q)) {
+				url = link;
+				break;
+			}
+		}
+		if (url.isEmpty()) {
+			url = kUpdatePage;
+		}
+		const auto window = Core::App().windowFor(
+			not_null(&_session->account()));
+		if (!window) {
+			return;
+		}
+		window->show(Ui::MakeConfirmBox({
+			.text = QString::fromUtf8("\xd0\x92\xd1\x8b\xd1\x88\xd0\xbb\xd0\xbe \xd0\xbe\xd0\xb1\xd0\xbd\xd0\xbe\xd0\xb2\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xb8\xd0\xb5 TelaGram (\xd1\x81\xd0\xb1\xd0\xbe\xd1\x80\xd0\xba\xd0\xb0 %1, \xd1\x83 \xd1\x82\xd0\xb5\xd0\xb1\xd1\x8f %2). \xd0\xa1\xd0\xba\xd0\xb0\xd1\x87\xd0\xb0\xd1\x82\xd1\x8c \xd1\x83\xd1\x81\xd1\x82\xd0\xb0\xd0\xbd\xd0\xbe\xd0\xb2\xd1\x89\xd0\xb8\xd0\xba?").arg(build).arg(TELAGRAM_BUILD),
+			.confirmed = [=](Fn<void()> close) {
+				File::OpenUrl(url);
+				close();
+			},
+			.confirmText = QString::fromUtf8("\xd0\xa1\xd0\xba\xd0\xb0\xd1\x87\xd0\xb0\xd1\x82\xd1\x8c"),
+		}));
 	});
 }
 
