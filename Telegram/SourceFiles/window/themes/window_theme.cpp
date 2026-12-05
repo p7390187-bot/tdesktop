@@ -232,6 +232,33 @@ bool loadColorScheme(
 	});
 }
 
+// Fork: the accent colorizer only shifts colors within 15 degrees of the
+// theme accent, so of the two-color "muted" voice chat gradient (hues 204
+// and 192) only one followed the palette and the bar was half recolored.
+// Shift both by the same accent delta, whatever their hue.
+void ColorizeGroupCallGradient(
+		const style::colorizer &colorizer,
+		Instance *out) {
+	if (!colorizer) {
+		return;
+	}
+	auto forced = colorizer;
+	forced.hueThreshold = 360;
+	forced.ignoreKeys.clear();
+	forced.keepContrast.clear();
+	// Defaults from lib_ui colors.palette; embedded themes don't override them.
+	setColorSchemeValue(
+		QLatin1String("groupCallMuted1"),
+		QLatin1String("#0992ef"),
+		forced,
+		out);
+	setColorSchemeValue(
+		QLatin1String("groupCallMuted2"),
+		QLatin1String("#16ccfb"),
+		forced,
+		out);
+}
+
 void EnsureAccentReadable(
 		const style::palette &palette,
 		const QByteArray &content) {
@@ -343,6 +370,7 @@ bool LoadTheme(
 		DEBUG_LOG(("Theme: Could not loadColorScheme."));
 		return false;
 	}
+	ColorizeGroupCallGradient(paletteColorizer, out);
 	if (!out) {
 		Background()->saveAdjustableColors();
 	}
@@ -1153,6 +1181,7 @@ void ChatBackground::setTestingDefaultTheme() {
 void ChatBackground::applyDefaultThemeAccentColorizer() {
 	const auto colorizer = ColorizerForTheme(QString());
 	style::main_palette::reset(colorizer);
+	ColorizeGroupCallGradient(colorizer, nullptr);
 	if (colorizer) {
 		auto reference = style::palette();
 		reference.finalize();

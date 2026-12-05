@@ -1595,6 +1595,14 @@ void Members::Controller::addMuteActionsToContextMenu(
 	auto mutesFromVolume = rpl::never<bool>() | rpl::type_erased;
 
 	const auto addVolumeItem = (!muted || isMe(participantPeer));
+	// Fork: own 'only for me' slider (client-side gain) for every other
+	// participant. Non-admins see the stock slider only while the
+	// participant is unmuted, and it is personal already, so ours is
+	// added for them only when the stock one is missing.
+	const auto personalSlider = !isMe(participantPeer)
+		&& !_call->rtmp()
+		&& !_call->videoStream()
+		&& (_call->canManage() || !addVolumeItem);
 	if (addVolumeItem) {
 		auto otherParticipantStateValue
 			= _call->otherParticipantStateValue(
@@ -1651,47 +1659,44 @@ void Members::Controller::addMuteActionsToContextMenu(
 			menu->addSeparator();
 		}
 
-		const auto personal = _call->canManage()
-			&& !isMe(participantPeer)
-			&& !_call->rtmp()
-			&& !_call->videoStream();
-		if (personal) {
+		if (personalSlider && _call->canManage()) {
 			menu->addAction(QString::fromUtf8("\xD0\x93\xD1\x80\xD0\xBE\xD0\xBC\xD0\xBA\xD0\xBE\xD1\x81\xD1\x82\xD1\x8C\x20\xD0\xB4\xD0\xBB\xD1\x8F\x20\xD0\xB2\xD1\x81\xD0\xB5\xD1\x85"), Fn<void()>())->setEnabled(false);
 		}
 		menu->addAction(std::move(volumeItem));
 
-		if (personal) {
-			// Admin slider above changes it for everyone, this one only here.
-			menu->addAction(QString::fromUtf8("\xD0\x93\xD1\x80\xD0\xBE\xD0\xBC\xD0\xBA\xD0\xBE\xD1\x81\xD1\x82\xD1\x8C\x20\xD1\x82\xD0\xBE\xD0\xBB\xD1\x8C\xD0\xBA\xD0\xBE\x20\xD0\xB4\xD0\xBB\xD1\x8F\x20\xD0\xBC\xD0\xB5\xD0\xBD\xD1\x8F"), Fn<void()>())->setEnabled(false);
-			auto personalItem = base::make_unique_q<MenuVolumeItem>(
-				menu->menu(),
-				st::groupCallPopupVolumeMenu,
-				st::groupCallMenuVolumeSlider,
-				rpl::never<Group::ParticipantState>(),
-				_call->personalVolume(participantPeer),
-				Group::kMaxVolume,
-				false,
-				st::groupCallMenuVolumePadding);
-			personalItem->setCanMute(false);
-			const auto weakCall = base::make_weak(_call);
-			const auto setPersonal = [=](int volume) {
-				if (const auto call = weakCall.get()) {
-					call->changePersonalVolume(participantPeer, volume);
-				}
-			};
-			personalItem->changeVolumeLocallyRequests(
-			) | rpl::on_next(setPersonal, personalItem->lifetime());
-			personalItem->changeVolumeRequests(
-			) | rpl::on_next(setPersonal, personalItem->lifetime());
-			menu->addAction(std::move(personalItem));
-		}
-
 		if (!_call->rtmp()
 			&& !_call->videoStream()
-			&& !isMe(participantPeer)) {
+			&& !isMe(participantPeer)
+			&& !personalSlider) { // ours adds it below the personal slider
 			menu->addSeparator();
 		}
 	};
+	if (personalSlider) {
+		// Admin slider above changes it for everyone, this one only here.
+		menu->addAction(QString::fromUtf8("\xD0\x93\xD1\x80\xD0\xBE\xD0\xBC\xD0\xBA\xD0\xBE\xD1\x81\xD1\x82\xD1\x8C\x20\xD1\x82\xD0\xBE\xD0\xBB\xD1\x8C\xD0\xBA\xD0\xBE\x20\xD0\xB4\xD0\xBB\xD1\x8F\x20\xD0\xBC\xD0\xB5\xD0\xBD\xD1\x8F"), Fn<void()>())->setEnabled(false);
+		auto personalItem = base::make_unique_q<MenuVolumeItem>(
+			menu->menu(),
+			st::groupCallPopupVolumeMenu,
+			st::groupCallMenuVolumeSlider,
+			rpl::never<Group::ParticipantState>(),
+			_call->personalVolume(participantPeer),
+			Group::kMaxVolume,
+			false,
+			st::groupCallMenuVolumePadding);
+		personalItem->setCanMute(false);
+		const auto weakCall = base::make_weak(_call);
+		const auto setPersonal = [=](int volume) {
+			if (const auto call = weakCall.get()) {
+				call->changePersonalVolume(participantPeer, volume);
+			}
+		};
+		personalItem->changeVolumeLocallyRequests(
+		) | rpl::on_next(setPersonal, personalItem->lifetime());
+		personalItem->changeVolumeRequests(
+		) | rpl::on_next(setPersonal, personalItem->lifetime());
+		menu->addAction(std::move(personalItem));
+		menu->addSeparator();
+	}
 
 	const auto muteAction = [&]() -> QAction* {
 		if (muteState == Row::State::Invited
