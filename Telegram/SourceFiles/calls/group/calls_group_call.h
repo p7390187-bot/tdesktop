@@ -467,6 +467,8 @@ public:
 	// Local recording of what is heard + own microphone, sent to Saved.
 	[[nodiscard]] bool localRecording() const;
 	void toggleLocalRecording();
+	// Rejoins with the boost/record device if the stock one is in use.
+	void ensureAudioTap();
 	// Volume only for this client, on top of the cloud one (admins too).
 	void changePersonalVolume(not_null<PeerData*> peer, int volume);
 	[[nodiscard]] int personalVolume(not_null<PeerData*> peer) const;
@@ -820,6 +822,7 @@ private:
 	base::flat_map<PeerId, int> _personalVolumes;
 	std::shared_ptr<AudioTap::Tap> _audioTap = MakeAudioTap();
 	std::shared_ptr<AudioTap::Recorder> _localRecorder;
+	bool _audioTapActive = false;
 
 	SubChainState _subchains[kSubChainsCount];
 

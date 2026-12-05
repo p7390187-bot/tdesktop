@@ -1215,9 +1215,11 @@ void Call::createAndStartController(const MTPDphoneCall &call) {
 				sendSignalingData(bytes);
 			});
 		},
-		.createAudioDeviceModule = AudioTap::WrappedCreator(
-			saveSetDeviceIdCallback,
-			_audioTap),
+		// Stock 64Gram audio path unless boost or recording needs the tap.
+		.createAudioDeviceModule = (AudioTap::BoostDb(true) > 0
+				|| GetEnhancedBool("record_calls"))
+			? AudioTap::WrappedCreator(saveSetDeviceIdCallback, _audioTap)
+			: Webrtc::AudioDeviceModuleCreator(saveSetDeviceIdCallback),
 	};
 	if (GetEnhancedBool("record_calls") && !_recorder) {
 		auto recorder = std::make_shared<AudioTap::Recorder>(

@@ -418,6 +418,9 @@ void SettingsBox(
 				[=](int db) {
 					boostText(db);
 					AudioTap::SetBoostDb(true, db);
+					if (db > 0) {
+						call->ensureAudioTap();
+					}
 				});
 		}
 

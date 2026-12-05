@@ -3113,9 +3113,11 @@ bool GroupCall::tryCreateController() {
 		},
 		.initialInputDeviceId = captureDeviceIdInitial.value.toStdString(),
 		.initialOutputDeviceId = playbackDeviceIdInitial.value.toStdString(),
-		.createAudioDeviceModule = AudioTap::WrappedCreator(
-			saveSetDeviceIdCallback,
-			_audioTap),
+		// Stock 64Gram audio path unless boost or recording needs the tap.
+		.createAudioDeviceModule = (_audioTapActive
+				= (AudioTap::BoostDb(true) > 0 || _localRecorder != nullptr))
+			? AudioTap::WrappedCreator(saveSetDeviceIdCallback, _audioTap)
+			: Webrtc::AudioDeviceModuleCreator(saveSetDeviceIdCallback),
 		.videoCapture = _cameraCapture,
 		.requestCurrentTime = [=, call = base::make_weak(this)](
 				std::function<void(int64_t)> done) {
@@ -4099,6 +4101,16 @@ void GroupCall::toggleLocalRecording() {
 	}
 	_localRecorder = recorder;
 	_audioTap->setSink(recorder);
+	ensureAudioTap();
+}
+
+void GroupCall::ensureAudioTap() {
+	// The controller was made with the stock device: recreate it wrapped.
+	if (_audioTapActive || !_instance || state() != State::Joined) {
+		return;
+	}
+	destroyController();
+	rejoin();
 }
 
 int GroupCall::personalVolume(not_null<PeerData*> peer) const {
