@@ -501,7 +501,7 @@ struct EncodedVoice {
 	auto res = 0;
 	const auto fail = [&](const char *what) {
 		LOG(("Call record: voice encode failed at %1, result %2."
-			).arg(what
+			).arg(QString::fromLatin1(what)
 			).arg(res));
 		return std::nullopt;
 	};
