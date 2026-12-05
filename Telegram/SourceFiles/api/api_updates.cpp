@@ -238,6 +238,11 @@ Updates::Updates(not_null<Main::Session*> session)
 : _session(session)
 , _noUpdatesTimer([=] { sendPing(); })
 , _onlineTimer([=] { updateOnline(); })
+, _ghostOfflineTimer([=] {
+	if (GetEnhancedBool("ghost_mode")) {
+		api().request(MTPaccount_UpdateStatus(MTP_bool(true))).send();
+	}
+})
 , _ptsWaiter(this)
 , _byPtsTimer([=] { getDifferenceByPts(); })
 , _bySeqTimer([=] { getDifference(); })
@@ -1065,6 +1070,13 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 	_onlineTimer.callOnce(updateIn);
 }
 
+void Updates::ghostSentActivity() {
+	if (GetEnhancedBool("ghost_mode")) {
+		// After the send result, so the offline status wins.
+		_ghostOfflineTimer.callOnce(500);
+	}
+}
+
 void Updates::checkIdleFinish(crl::time lastNonIdleTime) {
 	if (!lastNonIdleTime) {
 		lastNonIdleTime = Core::App().lastNonIdleTime();
@@ -1521,6 +1533,9 @@ void Updates::applyUpdates(
 		const MTPUpdates &updates,
 		uint64 sentMessageRandomId) {
 	const auto randomId = sentMessageRandomId;
+	if (randomId) {
+		ghostSentActivity();
+	}
 
 	switch (updates.type()) {
 	case mtpc_updates: {
@@ -1687,6 +1702,7 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 	} break;
 
 	case mtpc_updateMessageID: {
+		ghostSentActivity();
 		const auto &d = update.c_updateMessageID();
 		const auto randomId = d.vrandom_id().v;
 		if (const auto id = session().data().messageIdByRandomId(randomId)) {

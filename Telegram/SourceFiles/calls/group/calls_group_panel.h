@@ -231,6 +231,8 @@ private:
 	object_ptr<Ui::FlatLabel> _viewers = { nullptr };
 	object_ptr<Ui::FlatLabel> _subtitle = { nullptr };
 	object_ptr<Ui::AbstractButton> _recordingMark = { nullptr };
+	// Fork: own (local) recording, orange, next to the red cloud one.
+	object_ptr<Ui::AbstractButton> _localRecordingMark = { nullptr };
 	object_ptr<Ui::IconButton> _menuToggle = { nullptr };
 	object_ptr<Ui::IconButton> _pinOnTop = { nullptr };
 	object_ptr<Ui::IconButton> _titleColumn = { nullptr };

@@ -441,6 +441,7 @@ void Panel::initWindow() {
 			&& (!_menuToggle || !_menuToggle->geometry().contains(widgetPoint))
 			&& (!_menu || !_menu->geometry().contains(widgetPoint))
 			&& (!_recordingMark || !_recordingMark->geometry().contains(widgetPoint))
+			&& (!_localRecordingMark || !_localRecordingMark->geometry().contains(widgetPoint))
 			&& ranges::none_of(titleButtons(), [&](not_null<Ui::IconButton*> button) {
 				return titleButtonRect(button).contains(widgetPoint);
 			}));
@@ -1223,6 +1224,9 @@ void Panel::raiseControls() {
 	if (_recordingMark) {
 		_recordingMark->raise();
 	}
+	if (_localRecordingMark) {
+		_localRecordingMark->raise();
+	}
 	if (_pinOnTop) {
 		_pinOnTop->raise();
 	}
@@ -1426,6 +1430,44 @@ void Panel::subscribeToChanges(not_null<Data::GroupCall*> real) {
 				tr::rich));
 	}, lifetime());
 	validateRecordingMark(real->recordStartDate() != 0);
+
+	_call->localRecordingValue(
+	) | rpl::on_next([=](bool recording) {
+		if (!recording) {
+			_localRecordingMark.destroy();
+		} else if (!_localRecordingMark) {
+			struct State {
+				base::Timer timer;
+				bool dim = false;
+			};
+			_localRecordingMark.create(widget());
+			_localRecordingMark->show();
+			const auto raw = _localRecordingMark.data();
+			const auto state = raw->lifetime().make_state<State>();
+			const auto size = st::groupCallRecordingMark;
+			const auto skip = st::groupCallRecordingMarkSkip;
+			raw->resize(size + 2 * skip, size + 2 * skip);
+			raw->setClickedCallback([=] {
+				uiShow()->showToast({ QString::fromUtf8("\xd0\xad\xd1\x82\xd0\xbe \xd1\x82\xd0\xb2\xd0\xbe\xd1\x8f \xd0\xbb\xd0\xbe\xd0\xba\xd0\xb0\xd0\xbb\xd1\x8c\xd0\xbd\xd0\xb0\xd1\x8f \xd0\xb7\xd0\xb0\xd0\xbf\xd0\xb8\xd1\x81\xd1\x8c (\xd0\xbe\xd1\x80\xd0\xb0\xd0\xbd\xd0\xb6\xd0\xb5\xd0\xb2\xd0\xb0\xd1\x8f \xd1\x82\xd0\xbe\xd1\x87\xd0\xba\xd0\xb0). \xd0\x9a\xd1\x80\xd0\xb0\xd1\x81\xd0\xbd\xd0\xb0\xd1\x8f \xd1\x82\xd0\xbe\xd1\x87\xd0\xba\xd0\xb0 \xe2\x80\x94 \xd0\xb7\xd0\xb0\xd0\xbf\xd0\xb8\xd1\x81\xd1\x8c \xd1\x81\xd0\xb0\xd0\xbc\xd0\xbe\xd0\xb3\xd0\xbe \xd1\x87\xd0\xb0\xd1\x82\xd0\xb0. \xd0\x9f\xd0\xbe\xd1\x81\xd0\xbb\xd0\xb5 \xd0\xbe\xd1\x81\xd1\x82\xd0\xb0\xd0\xbd\xd0\xbe\xd0\xb2\xd0\xba\xd0\xb8 \xd0\xb7\xd0\xb0\xd0\xbf\xd0\xb8\xd1\x81\xd1\x8c \xd0\xbf\xd1\x80\xd0\xb8\xd0\xb4\xd1\x91\xd1\x82 \xd0\xb3\xd0\xbe\xd0\xbb\xd0\xbe\xd1\x81\xd0\xbe\xd0\xb2\xd1\x8b\xd0\xbc \xd0\xb2 \xd0\x98\xd0\xb7\xd0\xb1\xd1\x80\xd0\xb0\xd0\xbd\xd0\xbd\xd0\xbe\xd0\xb5.") });
+			});
+			state->timer.setCallback([=] {
+				state->dim = !state->dim;
+				raw->update();
+			});
+			state->timer.callEach(kRecordingAnimationDuration / 2);
+			raw->paintRequest(
+			) | rpl::on_next([=] {
+				auto p = QPainter(raw);
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(QColor(255, 159, 10)); // orange, cloud one is red
+				p.setOpacity(state->dim ? kRecordingOpacity : 1.);
+				p.drawEllipse(skip, skip, size, size);
+			}, raw->lifetime());
+			raw->raise();
+		}
+		refreshTitleGeometry();
+	}, lifetime());
 
 	rpl::combine(
 		_call->videoIsWorkingValue(),
@@ -3015,11 +3057,13 @@ void Panel::refreshTitleGeometry() {
 		return;
 	}
 	const auto fullRect = computeTitleRect();
-	const auto titleRect = _recordingMark
+	const auto marksWidth = (_recordingMark ? _recordingMark->width() : 0)
+		+ (_localRecordingMark ? _localRecordingMark->width() : 0);
+	const auto titleRect = marksWidth
 		? QRect(
 			fullRect.x(),
 			fullRect.y(),
-			fullRect.width() - _recordingMark->width(),
+			fullRect.width() - marksWidth,
 			fullRect.height())
 		: fullRect;
 	const auto sep = st::groupCallTitleSeparator;
@@ -3070,6 +3114,12 @@ void Panel::refreshTitleGeometry() {
 				position,
 				markTop - st::groupCallRecordingMarkSkip);
 		}
+		if (_localRecordingMark) {
+			const auto markTop = top + st::groupCallRecordingMarkTop;
+			_localRecordingMark->move(
+				position + (_recordingMark ? _recordingMark->width() : 0),
+				markTop - st::groupCallRecordingMarkSkip);
+		}
 		if (_titleBackground) {
 			const auto bottom = _title->y()
 				+ _title->height()
@@ -3080,8 +3130,8 @@ void Panel::refreshTitleGeometry() {
 				bottom - height,
 				(position - _title->x()
 					+ st::boxRadius
-					+ (_recordingMark
-						? (_recordingMark->width() + st::boxRadius / 2)
+					+ (marksWidth
+						? (marksWidth + st::boxRadius / 2)
 						: st::boxRadius)),
 				height);
 		}

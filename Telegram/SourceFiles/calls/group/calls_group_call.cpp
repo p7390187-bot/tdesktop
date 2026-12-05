@@ -4083,10 +4083,15 @@ bool GroupCall::localRecording() const {
 	return (_localRecorder != nullptr);
 }
 
+rpl::producer<bool> GroupCall::localRecordingValue() const {
+	return _localRecordingShown.value();
+}
+
 void GroupCall::toggleLocalRecording() {
 	if (_localRecorder) {
 		_audioTap->setSink(nullptr);
 		base::take(_localRecorder)->finish();
+		_localRecordingShown = false;
 		return;
 	}
 	const auto title = QString::fromUtf8("\xD0\x97\xD0\xB0\xD0\xBF\xD0\xB8\xD1\x81\xD1\x8C\x20\xD0\xB3\xD0\xBE\xD0\xBB\xD0\xBE\xD1\x81\xD0\xBE\xD0\xB2\xD0\xBE\xD0\xB3\xD0\xBE\x20\xD1\x87\xD0\xB0\xD1\x82\xD0\xB0\x3A\x20")
@@ -4100,6 +4105,7 @@ void GroupCall::toggleLocalRecording() {
 		return;
 	}
 	_localRecorder = recorder;
+	_localRecordingShown = true;
 	_audioTap->setSink(recorder);
 	ensureAudioTap();
 }

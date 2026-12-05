@@ -466,6 +466,7 @@ public:
 	void changeVolume(const Group::VolumeRequest &data);
 	// Local recording of what is heard + own microphone, sent to Saved.
 	[[nodiscard]] bool localRecording() const;
+	[[nodiscard]] rpl::producer<bool> localRecordingValue() const;
 	void toggleLocalRecording();
 	// Rejoins with the boost/record device if the stock one is in use.
 	void ensureAudioTap();
@@ -822,6 +823,7 @@ private:
 	base::flat_map<PeerId, int> _personalVolumes;
 	std::shared_ptr<AudioTap::Tap> _audioTap = MakeAudioTap();
 	std::shared_ptr<AudioTap::Recorder> _localRecorder;
+	rpl::variable<bool> _localRecordingShown = false;
 	bool _audioTapActive = false;
 
 	SubChainState _subchains[kSubChainsCount];

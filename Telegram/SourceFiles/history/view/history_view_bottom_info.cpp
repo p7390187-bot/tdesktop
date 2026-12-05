@@ -512,9 +512,14 @@ void BottomInfo::layoutDateText() {
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: QLocale().toString(_data.date.time(), GetEnhancedBool("show_seconds") ? QLocale::system().timeFormat(QLocale::LongFormat).remove("t") : QLocale::system().timeFormat(QLocale::ShortFormat))) + _data.msgId;
-	const auto deletedDate = (_data.flags & Data::Flag::Deleted)
-		? (QString::fromUtf8("\xF0\x9F\xA7\xB9 ") + date) // broom
-		: date;
+	// Fork marks before the time: deleted (AyuGram-like) and kept view-once.
+	const auto deletedDate = ((_data.flags & Data::Flag::Deleted)
+		? QString::fromUtf8("\xf0\x9f\x97\x91 \xd1\x83\xd0\xb4\xd0\xb0\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xbe ")
+		: QString())
+		+ ((_data.flags & Data::Flag::ViewOnce)
+			? QString::fromUtf8("\xf0\x9f\x94\xa5 \xd0\xbe\xd0\xb4\xd0\xbd\xd0\xbe\xd1\x80\xd0\xb0\xd0\xb7\xd0\xbe\xd0\xb2\xd0\xbe\xd0\xb5 ")
+			: QString())
+		+ date;
 	const auto afterAuthor = prefix + deletedDate;
 	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
 	const auto authorWidth = st::msgDateFont->width(author);
@@ -685,6 +690,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (DeletedMessages::IsDeleted(item)) {
 		result.flags |= Flag::Deleted;
+	}
+	if (item->keepsTtlMedia()) {
+		result.flags |= Flag::ViewOnce;
 	}
 	if (item->isPinned() && message->context() != Context::Pinned) {
 		result.flags |= Flag::Pinned;

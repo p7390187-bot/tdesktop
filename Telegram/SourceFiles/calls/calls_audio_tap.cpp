@@ -14,6 +14,8 @@
 #include "storage/storage_media_prepare.h"
 #include "storage/localimageloader.h"
 #include "ui/chat/attach/attach_prepare.h"
+#include "ffmpeg/ffmpeg_bytes_io_wrap.h"
+#include "media/audio/media_audio.h"
 #include "styles/style_boxes.h"
 
 #include <api/make_ref_counted.h>
@@ -24,6 +26,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <numeric>
 
 namespace Calls::AudioTap {
 namespace {
@@ -444,6 +447,241 @@ auto WrappedCreator(
 	};
 }
 
+namespace {
+
+struct EncodedVoice {
+	QByteArray bytes;
+	VoiceWaveform waveform;
+	crl::time duration = 0;
+};
+
+// Same reduction as Media::Capture does for voice messages: 100 values 0..31.
+[[nodiscard]] VoiceWaveform ReduceWaveform(const std::vector<uchar> &levels) {
+	constexpr auto kCount = int64(Media::Player::kWaveformSamplesCount);
+	const auto count = int64(levels.size());
+	if (count < kCount) {
+		return {};
+	}
+	auto peaks = std::vector<int64>();
+	peaks.reserve(kCount + 1);
+	auto peak = int64(0);
+	auto sum = int64(0);
+	for (const auto level : levels) {
+		peak = std::max(peak, int64(level) * 256);
+		sum += kCount;
+		if (sum >= count) {
+			sum -= count;
+			peaks.push_back(peak);
+			peak = 0;
+		}
+	}
+	const auto total = std::accumulate(begin(peaks), end(peaks), int64(0));
+	const auto norm = std::max(
+		int64((total * 18) / (int64(peaks.size()) * 10)),
+		int64(2500));
+	auto result = VoiceWaveform(int(peaks.size()));
+	for (auto i = 0; i != int(peaks.size()); ++i) {
+		result[i] = char(std::min(peaks[i], norm) * 31 / norm);
+	}
+	return result;
+}
+
+// The recorder's mono s16 WAV -> OGG/Opus, set up like Media::Capture
+// encodes voice messages, so it is sent and played as a real voice message.
+[[nodiscard]] std::optional<EncodedVoice> EncodeVoice(
+		const QString &path,
+		int rate) {
+	constexpr auto kWavHeader = 44;
+	auto file = QFile(path);
+	if (!file.open(QIODevice::ReadOnly)
+		|| file.size() <= kWavHeader
+		|| !file.seek(kWavHeader)) {
+		return std::nullopt;
+	}
+	auto res = 0;
+	const auto fail = [&](const char *what) {
+		LOG(("Call record: voice encode failed at %1, result %2."
+			).arg(what
+			).arg(res));
+		return std::nullopt;
+	};
+
+	auto out = FFmpeg::WriteBytesWrap();
+	auto io = avio_alloc_context(
+		static_cast<uchar*>(av_malloc(FFmpeg::kAVBlockSize)),
+		FFmpeg::kAVBlockSize,
+		1,
+		&out,
+		nullptr,
+		&FFmpeg::WriteBytesWrap::Write,
+		&FFmpeg::WriteBytesWrap::Seek);
+	auto format = (AVFormatContext*)nullptr;
+	auto codec = (AVCodecContext*)nullptr;
+	auto frame = av_frame_alloc();
+	auto packet = av_packet_alloc();
+	const auto guard = gsl::finally([&] {
+		av_packet_free(&packet);
+		av_frame_free(&frame);
+		avcodec_free_context(&codec);
+		if (format) {
+			avformat_free_context(format);
+		}
+		if (io) {
+			av_freep(&io->buffer);
+			avio_context_free(&io);
+		}
+	});
+	if (!io || !frame || !packet) {
+		return fail("alloc");
+	}
+	const auto muxer = av_guess_format("opus", nullptr, nullptr);
+	if (!muxer) {
+		return fail("muxer");
+	}
+	res = avformat_alloc_output_context2(
+		&format,
+		(AVOutputFormat*)muxer, // non-const in older FFmpeg
+		nullptr,
+		nullptr);
+	if (res < 0 || !format) {
+		return fail("context");
+	}
+	format->pb = io;
+	format->flags |= AVFMT_FLAG_CUSTOM_IO;
+	const auto encoder = avcodec_find_encoder(muxer->audio_codec);
+	const auto stream = encoder
+		? avformat_new_stream(format, encoder)
+		: nullptr;
+	codec = encoder ? avcodec_alloc_context3(encoder) : nullptr;
+	if (!stream || !codec) {
+		return fail("encoder");
+	}
+	codec->sample_fmt = AV_SAMPLE_FMT_FLTP;
+	codec->bit_rate = 32000;
+	codec->ch_layout = AV_CHANNEL_LAYOUT_MONO;
+	codec->sample_rate = rate;
+	codec->time_base = AVRational{ 1, rate };
+	if (format->oformat->flags & AVFMT_GLOBALHEADER) {
+		codec->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+	}
+	if ((res = avcodec_open2(codec, encoder, nullptr)) < 0) {
+		return fail("open");
+	} else if ((res = avcodec_parameters_from_context(
+			stream->codecpar,
+			codec)) < 0) {
+		return fail("parameters");
+	}
+	stream->time_base = codec->time_base;
+	if ((res = avformat_write_header(format, nullptr)) < 0) {
+		return fail("header");
+	}
+
+	const auto frameSize = (codec->frame_size > 0)
+		? codec->frame_size
+		: (rate / 50);
+	frame->format = codec->sample_fmt;
+	frame->nb_samples = frameSize;
+	frame->sample_rate = rate;
+	av_channel_layout_copy(&frame->ch_layout, &codec->ch_layout);
+	if ((res = av_frame_get_buffer(frame, 0)) < 0) {
+		return fail("frame");
+	}
+	const auto drain = [&] {
+		while (true) {
+			res = avcodec_receive_packet(codec, packet);
+			if (res == AVERROR(EAGAIN) || res == AVERROR_EOF) {
+				return true;
+			} else if (res < 0) {
+				return false;
+			}
+			av_packet_rescale_ts(packet, codec->time_base, stream->time_base);
+			packet->stream_index = stream->index;
+			res = av_interleaved_write_frame(format, packet);
+			av_packet_unref(packet);
+			if (res < 0) {
+				return false;
+			}
+		}
+	};
+
+	auto pcm = std::vector<int16>(frameSize);
+	auto levels = std::vector<uchar>();
+	const auto levelEach = rate / 100;
+	auto levelCount = 0;
+	auto levelPeak = 0;
+	auto samples = int64(0);
+	while (true) {
+		const auto read = file.read(
+			reinterpret_cast<char*>(pcm.data()),
+			qint64(frameSize) * qint64(sizeof(int16)));
+		if (read < 0) {
+			return fail("read");
+		}
+		const auto count = int(read / qint64(sizeof(int16)));
+		if (!count) {
+			break;
+		}
+		if ((res = av_frame_make_writable(frame)) < 0) {
+			return fail("writable");
+		}
+		const auto data = reinterpret_cast<float*>(frame->data[0]);
+		for (auto i = 0; i != frameSize; ++i) {
+			const auto value = (i < count) ? int(pcm[i]) : 0;
+			data[i] = float(value) / 32768.f;
+			if (i < count) {
+				levelPeak = std::max(levelPeak, std::abs(value));
+				if (++levelCount == levelEach) {
+					levels.push_back(uchar(std::min(levelPeak / 256, 255)));
+					levelCount = levelPeak = 0;
+				}
+			}
+		}
+		frame->pts = samples;
+		samples += count;
+		if ((res = avcodec_send_frame(codec, frame)) < 0) {
+			return fail("send");
+		} else if (!drain()) {
+			return fail("write");
+		}
+	}
+	if ((res = avcodec_send_frame(codec, nullptr)) < 0 || !drain()) {
+		return fail("flush");
+	} else if ((res = av_write_trailer(format)) < 0) {
+		return fail("trailer");
+	} else if (!samples) {
+		return std::nullopt;
+	}
+	return EncodedVoice{
+		.bytes = std::move(out.content),
+		.waveform = ReduceWaveform(levels),
+		.duration = samples * crl::time(1000) / rate,
+	};
+}
+
+void SendRecordAsFile(
+		not_null<Main::Session*> session,
+		const QString &path,
+		const QString &title) {
+	auto list = Storage::PrepareMediaList(
+		QStringList{ path },
+		st::sendMediaPreviewSize,
+		session->premium());
+	if (list.error != Ui::PreparedList::Error::None || list.files.empty()) {
+		LOG(("Call record: could not prepare '%1'.").arg(path));
+		return;
+	}
+	list.files.front().caption = TextWithTags{ title };
+	auto action = Api::SendAction(session->data().history(session->user()));
+	action.clearDraft = false;
+	session->api().sendFiles(
+		std::move(list),
+		SendMediaType::File,
+		nullptr,
+		action);
+}
+
+} // namespace
+
 Recorder::Recorder(not_null<Main::Session*> session, QString title)
 : _session(session)
 , _title(std::move(title))
@@ -577,23 +815,35 @@ void Recorder::finish() {
 		QFile::remove(_path);
 		return;
 	}
-	const auto session = _session;
-	auto list = Storage::PrepareMediaList(
-		QStringList{ _path },
-		st::sendMediaPreviewSize,
-		session->premium());
-	if (list.error != Ui::PreparedList::Error::None || list.files.empty()) {
-		LOG(("Call record: could not prepare '%1'.").arg(_path));
-		return;
-	}
-	list.files.front().caption = TextWithTags{ _title };
-	auto action = Api::SendAction(session->data().history(session->user()));
-	action.clearDraft = false;
-	session->api().sendFiles(
-		std::move(list),
-		SendMediaType::File,
-		nullptr,
-		action);
+	// Encode off the main thread: an hour of audio is ~350 MB of WAV.
+	const auto weak = base::make_weak(_session.get());
+	const auto path = _path;
+	const auto title = _title;
+	crl::async([=] {
+		auto voice = std::make_shared<std::optional<EncodedVoice>>(
+			EncodeVoice(path, kRate));
+		crl::on_main([=] {
+			const auto session = weak.get();
+			if (!session) {
+				return;
+			} else if (!*voice) {
+				SendRecordAsFile(session, path, title); // WAV fallback
+				return;
+			}
+			QFile::remove(path);
+			auto &encoded = **voice;
+			auto action = Api::SendAction(
+				session->data().history(session->user()));
+			action.clearDraft = false;
+			session->api().sendVoiceMessage(
+				std::move(encoded.bytes),
+				std::move(encoded.waveform),
+				encoded.duration,
+				false,
+				action,
+				TextWithTags{ title });
+		});
+	});
 }
 
 } // namespace Calls::AudioTap

@@ -45,6 +45,7 @@ public:
 	[[nodiscard]] int32 pts() const;
 
 	void updateOnline(crl::time lastNonIdleTime = 0);
+	void ghostSentActivity();
 	[[nodiscard]] bool isIdle() const;
 	[[nodiscard]] rpl::producer<bool> isIdleValue() const;
 	void checkIdleFinish(crl::time lastNonIdleTime = 0);
@@ -176,6 +177,8 @@ private:
 	int32 _updatesSeq = 0;
 	base::Timer _noUpdatesTimer;
 	base::Timer _onlineTimer;
+	// Ghost mode: sending makes the server show us online, undo it.
+	base::Timer _ghostOfflineTimer;
 
 	PtsWaiter _ptsWaiter;
 
